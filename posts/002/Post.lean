@@ -75,8 +75,6 @@ The typeclass `RealModelOps R Rs` allows us to write functions that are generic 
 
 Proving the mathematical properties for `R = ℝ` gives us the first level of assurance: if we interpret all floating-point operations of the program as real number operations, the program computes what we want. To further increase the trust in the generated program, we can connect its `R = ℝ` and `R = Float` instantiations using the instances `LawfulRoundingROps Float` and `LawfulRoundingTensorRingOps (Buffer Float) Float`, which relate the floating-point operations to the real number operations with appropriate bounds on the rounding error. For simplicity, we will focus only on proving correctness for `R = ℝ` in this example.
 
-Another advantage of writing programs that are generic in the scalar type `R` is that we can implement `RealModelOps` for GPU-backed arrays. We provide an OpenCL-backed implementation, `RealModelOps CLFloat (CLBuffer Float)`. The [announcement post](blog/2026-11-14-scilean-scientific-computing-in-lean/) says a bit more about it.
-
 # Approximation specification
 
 What should the specification of `groundState` look like? The natural specification is that, for a given allowed error, we know which values of `n` and `iterations` to pick:
@@ -133,6 +131,41 @@ theorem groundState_expect_tendsto (V dV : ℝ → ℝ → ℝ) (L lam : ℝ)
 ```
 Apart from the previous assumptions, we also need to assume that the parametrized potential is differentiable in the parameter, with derivative `dV` (`hdV`). The most interesting new assumption is that the ground state energy is differentiable (`hE`). This assumption can probably be replaced by the assumption that the ground state is unique, i.e. that the eigenspace corresponding to the ground state energy is one-dimensional.
 
-# Summary
+# Trying it out
 
-To summarize the workflow: we start by writing down the ideal specification of the program. Then we let the AI generate the implementation and state in what approximate sense it computes the specification. After that, we enter an AI–human loop in which we refine the approximate specification to our satisfaction.
+Let's run the program on a potential for which we know the answer. For the cosine potential $`V(x) = \lambda \cos(2 \pi x)` on a ring of length $`L = 1`, the Schrödinger equation becomes the Mathieu equation, and the ground state energy is
+$$`E_0(\lambda) = \frac{\pi^2}{2}\, a_0\!\left(\frac{\lambda}{\pi^2}\right),`
+where $`a_0` is the Mathieu characteristic value, available in any library of special functions. For small $`\lambda`, second-order perturbation theory gives the closed forms
+$$`E_0(\lambda) \approx -\frac{\lambda^2}{4 \pi^2}, \qquad \frac{d E_0}{d \lambda} \approx -\frac{\lambda}{2 \pi^2}.`
+At $`\lambda = 1` the exact values are $`E_0 = -0.0253019\ldots` and $`dE_0/d\lambda = -0.0505472\ldots`, and the perturbative formulas give $`-0.02533` and $`-0.05066`.
+
+In Lean, the potential and its derivative with respect to $`\lambda` are
+```
+def V (lam x : Float) : Float := lam * Float.cos (2 * 3.141592653589793 * x)
+def dV (_lam x : Float) : Float := Float.cos (2 * 3.141592653589793 * x)
+
+#eval (groundState (V 1) 1 64).energy            -- -0.025322
+#eval (groundState (V 1) 1 64).expect (dV 1) 1   -- -0.050588
+```
+and refining the grid gives (errors in absolute value, 100 iterations each):
+```
+     n     energy      error    derivative     error
+    16   -0.025629   3.3e-4     -0.051200     6.5e-4
+    32   -0.025383   8.1e-5     -0.050709     1.6e-4
+    64   -0.025322   2.0e-5     -0.050588     4.0e-5
+   128   -0.025307   5.1e-6     -0.050557     1.0e-5
+   256   -0.025303   1.3e-6     -0.050550     2.5e-6
+  1000   -0.025302   8.3e-8     -0.050547     1.7e-7
+ exact   -0.0253019             -0.0505472
+```
+Every doubling of `n` divides the error by four, which is exactly the $`(L/n)^2` term of the theorem, and after 100 iterations the $`q^k` term is no longer visible. The derivative converges at the same rate, even though its theorem only promises convergence, without a rate.
+
+Notice what the theorems do not tell us: they say how the error behaves, not how large it is. The constant hidden in $`\mathcal{O}` is unknown, so to learn that 64 nodes give four correct digits we still had to compare against the exact value. The proofs guarantee that we compute the right quantity and that refining the grid converges to it; the size of the error at a given grid still comes from experiment.
+
+# Wrapping up
+
+Let me summarize the workflow. We start by writing down the ideal specification of the program. Then we let the AI generate the implementation and state in what approximate sense it computes the specification. After that, we enter an AI–human loop in which we refine the approximate specification to our satisfaction, and finally we run the program and check it against what we know.
+
+What did we gain? A short and fast program, a single tridiagonal solve per iteration, together with proofs that it computes the ground state energy and its derivative, rather than something that merely agrees with a test. What we did not get is a guaranteed number of correct digits. Explicit, practically useful error bounds are much harder to obtain, and asking for them on a really hard problem is the point of the [sphere drag challenge](blog/2026-11-14-the-sphere-drag-challenge/).
+
+If you would like to try this yourself, the example lives in SciLean: the program in `SciLeanExamples/Schrodinger.lean` and the theorems in `SciLeanExamples/SchrodingerSpec.lean`. Change the potential, or ask your AI for a different method together with a theorem about it, and see how far you get.
