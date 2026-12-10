@@ -123,7 +123,7 @@ The ultimate goal is a program that works for any Reynolds number. Partial resol
 * *The benchmark Reynolds numbers.* `IsCertifiedSolverOn benchmarkReynoldsNumbers solver`, with one Reynolds number per regime: $`1` (creeping flow), $`100` (steady axisymmetric wake), $`250` (steady oblique wake), $`300` (periodic shedding) and $`1000` (chaotic wake).
 * *A range of Reynolds numbers*, i.e. `IsCertifiedSolverOn S solver` for an interval `S`. Up to $`\mathrm{Re} \approx 200`, where the flow is steady and axisymmetric, I believe this is within reach of standard techniques.
 * *Only the mean drag*, without the lift and the covariances.
-* *Real semantics only*: a program generic in the scalar type, `{R Rs : Type} [RealModelOps R Rs]`, with the bound proved for `R = ℝ` and the program run with `R = Float`. This is the approach of the example in the announcement post, and it leaves the floating-point rounding out of the proof. The repository depends only on Mathlib, so this variant is stated informally.
+* *Real semantics only*: a program generic in the scalar type, `{R Rs : Type} [RealModelOps R Rs]`, with the bound proved for `R = ℝ` and the program run with `R = Float`. This is the approach of the [crystal example](blog/2026-11-14-scilean-by-example-the-ground-state-of-a-crystal/), and it leaves the floating-point rounding out of the proof. The repository depends only on Mathlib, so this variant is stated informally.
 
 # Reference data
 
