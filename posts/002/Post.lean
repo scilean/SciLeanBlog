@@ -65,7 +65,8 @@ structure GroundState (n : ℕ) where
   -- the wavefunction at the nodes `xᵢ = i L / n`, positive and normalized
   state : R^[n]
 
-def groundState (V : R → R) (L : R) (n : ℕ) (iterations : ℕ := 100) : GroundState R n := sorry
+def groundState (V : R → R) (L : R) (n : ℕ) (iterations : ℕ := 100) :
+    GroundState R n := sorry
 ```
 
 The body of `groundState` is a placeholder `sorry`, which will be filled in by the AI. The declaration already anticipates the approximations we will make in the implementation: we have to discretize space into `n` nodes, and we will compute the eigenvalue and the eigenstate with the power method, running `iterations` steps. Before writing down in what approximate sense `groundState` computes `groundEnergy`, let's have a closer look at the main idea behind NumLean, the typeclass `RealModelOps`.
@@ -84,9 +85,11 @@ What should the specification of `groundState` look like? The natural specificat
 def nOfError (ε : Float) : ℕ := sorry
 def iterOfError (ε : Float) : ℕ := sorry
 
-theorem groundState_approx (ε : Float) (V : Float → Float) (L : Float) (n iter : ℕ)
-    (hε : ε > 0) (hL : L > 0) (hn : n ≥ nOfError ε) (hiter : iter ≥ iterOfError ε) :
-    |toReal (groundState V L n iter).energy - groundEnergy (fun x => toReal (V (toFloat x))) (toReal L)|
+theorem groundState_approx (ε : Float) (V : Float → Float) (L : Float)
+    (n iter : ℕ) (hε : ε > 0) (hL : L > 0)
+    (hn : n ≥ nOfError ε) (hiter : iter ≥ iterOfError ε) :
+    |toReal (groundState V L n iter).energy -
+      groundEnergy (fun x => toReal (V (toFloat x))) (toReal L)|
       ≤ toReal ε := sorry
 ```
 
@@ -116,16 +119,17 @@ It is important to realize, however, that such assumptions will naturally arise 
 
 Similarly, we can ask the AI how the ground state energy changes when we perturb the potential. For a potential `V lam` that depends on a parameter `lam`, the derivative of the ground state energy with respect to `lam` can be computed as the expectation of the perturbation `dV` under the computed ground state. This time the generated theorem states correctness only as a limit, without the rate of convergence we had before:
 ```
-theorem groundState_expect_tendsto (V dV : ℝ → ℝ → ℝ) (L lam : ℝ) (n k : ℕ → ℕ)
-    (hV : ContDiff ℝ 2 ↿V) (hL : 0 < L)
+theorem groundState_expect_tendsto (V dV : ℝ → ℝ → ℝ) (L lam : ℝ)
+    (n k : ℕ → ℕ) (hV : ContDiff ℝ 2 ↿V) (hL : 0 < L)
     (hVL : ∀ lam, Function.Periodic (V lam) L)
     (hdV : ∀ lam x, HasDerivAt (fun lam => V lam x) (dV lam x) lam)
     (hgs : ∃ ψ, IsGroundState (V lam) L ψ)
     (hE : DifferentiableAt ℝ (fun lam => groundEnergy (V lam) L) lam)
     (hn : Tendsto n atTop atTop) (hk : Tendsto k atTop atTop) :
-    Tendsto (fun j => (groundState (V lam) L (n j) (k j)).expect (dV lam) L) atTop
-      (𝓝 (deriv (fun lam => groundEnergy (V lam) L) lam)) :=
-  Spec.Examples.Schrodinger.groundState_expect_tendsto V dV L lam n k hV hL hVL hdV hgs hE hn hk
+    Tendsto (fun j => (groundState (V lam) L (n j) (k j)).expect (dV lam) L)
+      atTop (𝓝 (deriv (fun lam => groundEnergy (V lam) L) lam)) :=
+  Spec.Examples.Schrodinger.groundState_expect_tendsto
+    V dV L lam n k hV hL hVL hdV hgs hE hn hk
 ```
 Apart from the previous assumptions, we also need to assume that the parametrized potential is differentiable in the parameter, with derivative `dV` (`hdV`). The most interesting new assumption is that the ground state energy is differentiable (`hE`). This assumption can probably be replaced by the assumption that the ground state is unique, i.e. that the eigenspace corresponding to the ground state energy is one-dimensional.
 

@@ -106,8 +106,10 @@ structure ForceStatistics where
   mean : Fin 3 → Float
   covariance : Fin 3 → Fin 3 → Float
 
-def IsCertifiedSolverOn (S : Set Float) (solver : (Re : Float) → ForceStatistics) : Prop :=
-  ∀ Re ∈ S, IsWellPosedForSmallPerturbations Re.toReal ∧ (solver Re).IsCertified Re.toReal
+def IsCertifiedSolverOn (S : Set Float)
+    (solver : (Re : Float) → ForceStatistics) : Prop :=
+  ∀ Re ∈ S, IsWellPosedForSmallPerturbations Re.toReal ∧
+    (solver Re).IsCertified Re.toReal
 
 def IsCertifiedSolver (solver : (Re : Float) → ForceStatistics) : Prop :=
   IsCertifiedSolverOn allReynoldsNumbers solver

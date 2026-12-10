@@ -3,10 +3,10 @@
 The blog of <https://scilean.github.io/blog/>. Public repository, so commit no local paths, tokens,
 logs or internal notes.
 
-- `posts/<number>/` is one post and one Lean project. Numbers follow the publishing order: the blog index
-  orders posts of one day by their number (`build_post.sh` writes it into the page's directory as `.number`).
-  Renumber only drafts., with its own `lean-toolchain`, `lakefile.lean`
+- `posts/<number>/` is one post and one Lean project, with its own `lean-toolchain`, `lakefile.lean`
   and `lake-manifest.json`. Never bump the toolchain or the dependencies of a post. Posts are frozen.
+  Numbers follow the publishing order: the blog index orders posts of one day by their number
+  (`build_post.sh` writes it into the page's directory as `.number`). Renumber only drafts.
 - In a post, `Post.lean` is the post, `Front.lean` is a placeholder page Verso needs above the blog,
   and `BlogMain.lean` defines the site and puts the giscus script in the post template.
 - `template/` is the starting point for a new post. It is the only project that follows new toolchains.
