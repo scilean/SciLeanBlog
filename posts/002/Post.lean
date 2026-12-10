@@ -11,11 +11,9 @@ categories := []
 draft := true
 %%%
 
-_First draft. Sections marked TODO are still open._
-
 Along with the announcement of NumLean and SciLean, I would like to propose a challenge, an open problem that can guide the development of these libraries.
 
-The problem is easy to state: write a program that computes the drag force on a sphere moving through a liquid, with a formal guarantee on its error. The precise mathematical statement comes below.
+The problem is easy to state: write a program that computes the drag force on a sphere moving through a liquid, with a formal guarantee on its error. The precise statement is formalized in Lean in the repository [SphereDragChallenge](https://github.com/scilean/SphereDragChallenge), and this post explains it.
 
 The challenge has several purposes.
 
@@ -29,110 +27,128 @@ Before stating the problem precisely, a disclaimer: I'm not a professional mathe
 
 # The regimes
 
-_TODO: check the thresholds against the literature and add references._
+The difficulty of the problem depends heavily on the Reynolds number $`\mathrm{Re} = 2 a U / \nu`, where $`a` is the radius of the sphere, $`U` its speed and $`\nu` the kinematic viscosity of the fluid. The flow behind a sphere goes through a well-studied sequence of regimes:
 
-The difficulty of the problem depends heavily on the Reynolds number $`\mathrm{Re} = U D / \nu`, where $`U` is the speed of the sphere, $`D` its diameter and $`\nu` the kinematic viscosity of the fluid.
-
-* $`\mathrm{Re} \ll 1`: Stokes flow, with the closed form $`C_D = 24/\mathrm{Re}` and Oseen's and later corrections.
-* $`\mathrm{Re} \approx 20`–$`210`: steady axisymmetric flow with a separated recirculation bubble behind the sphere.
-* $`\mathrm{Re} \approx 210`–$`270`: still steady, but no longer axisymmetric.
-* $`\mathrm{Re} \gtrsim 270`: periodic vortex shedding, then increasingly irregular wakes.
+* $`\mathrm{Re} \ll 1`: creeping (Stokes) flow, with the closed form $`C_D = 24/\mathrm{Re}` and Oseen's correction $`C_D \approx \frac{24}{\mathrm{Re}} \left( 1 + \frac{3}{16} \mathrm{Re} \right)`.
+* $`\mathrm{Re} \approx 20`–$`210`: steady axisymmetric flow, with a recirculation bubble behind the sphere that grows with $`\mathrm{Re}`.
+* $`\mathrm{Re} \approx 210`–$`270`: still steady, but the axial symmetry is broken and the wake is oblique, so the sphere also feels a lift force.
+* $`\mathrm{Re} \approx 270`–$`350`: periodic vortex shedding.
+* $`\mathrm{Re} \gtrsim 350`: the shedding becomes irregular and the wake gradually turns chaotic, then turbulent.
 * $`\mathrm{Re} \approx 3 \cdot 10^5`: the drag crisis, where the boundary layer turns turbulent and the drag drops sharply.
+
+The thresholds are from the linear stability analysis of Natarajan and Acrivos (J. Fluid Mech. 254, 1993) and the simulations of Johnson and Patel (J. Fluid Mech. 378, 1999) and Tomboulides and Orszag (J. Fluid Mech. 416, 2000); the drag crisis was measured by Achenbach (J. Fluid Mech. 54, 1972).
 
 # Mathematical formulation
 
-We work in the frame of the sphere, in units where the diameter of the sphere, its speed and the density of the fluid are all equal to one. The sphere is the ball $`B = \{ x \in \mathbb{R}^3 \mid |x| \le 1/2 \}`, the fluid fills the exterior domain $`\Omega = \mathbb{R}^3 \setminus B`, and far from the sphere the fluid moves with velocity $`e_1`. The only parameter left is the Reynolds number $`\mathrm{Re}`.
+We work in the frame of the sphere, in units where the radius of the sphere, its speed and the density of the fluid are all equal to one. The sphere is the unit ball $`B_1`, the fluid fills the exterior domain $`\Omega = \mathbb{R}^3 \setminus \bar B_1`, and far from the sphere the fluid moves with velocity $`e_1 = (1, 0, 0)`. The only parameter left is the Reynolds number, which enters through the viscosity $`\nu = 2 / \mathrm{Re}`.
 
 ## The flow
 
-The velocity $`u(t, x)` and the pressure $`p(t, x)` of the fluid solve the incompressible Navier–Stokes equations
+The velocity $`v(x, t)` and the pressure $`p(x, t)` of the fluid solve the incompressible Navier–Stokes equations
 $$`
 \begin{aligned}
-\partial_t u + (u \cdot \nabla) u + \nabla p &= \frac{1}{\mathrm{Re}} \Delta u, & \nabla \cdot u &= 0 & &\text{in } (0, \infty) \times \Omega, \\
-u &= 0 & & & &\text{on } (0, \infty) \times \partial B, \\
-u(t, x) &\to e_1, & p(t, x) &\to 0 & &\text{as } |x| \to \infty, \\
-u(0, x) &= u_0(x) & & & &\text{in } \Omega.
+\partial_t v + (v \cdot \nabla) v + \nabla p &= \nu \Delta v, & \nabla \cdot v &= 0 & &\text{in } \Omega \times (0, \infty), \\
+v &= 0 & & & &\text{on } \partial B_1 \times (0, \infty), \\
+v(x, t) &\to e_1, & p(x, t) &\to 0 & &\text{as } |x| \to \infty, \\
+v(\cdot, t) &\to u_0 & & & &\text{in } L^2(\Omega) \text{ as } t \to 0^+.
 \end{aligned}
 `
-The condition $`u = 0` on the sphere is the no-slip condition, and the pressure is normalized to vanish at infinity (it does not change the force).
+The condition $`v = 0` on the sphere is the no-slip condition, and the pressure is normalized to vanish at infinity.
 
-The initial condition $`u_0` has to be compatible with the boundary conditions: divergence free, zero on the sphere and equal to $`e_1` at infinity. A simple example is obtained from the vector potential $`A(x) = \tfrac{1}{2} e_1 \times x` of the uniform flow, $`\nabla \times A = e_1`. Take a smooth radial cutoff $`\chi` with $`\chi(x) = 0` for $`|x| \le 3/4` and $`\chi(x) = 1` for $`|x| \ge 1`, and set
-$$`\bar u_0 = \nabla \times (\chi A).`
-This field is divergence free, vanishes near the sphere and equals $`e_1` for $`|x| \ge 1`. How to choose the initial condition in general is discussed below.
+We ask for classical solutions: smooth up to the sphere for positive times, with a finite-energy perturbation of the free stream, $`v - e_1 \in L^2(\Omega)`, and finite dissipation, $`\nabla v \in L^2(\Omega \times (0, T))`. Smoothness only for $`t > 0` is deliberate. Smoothness up to $`t = 0` would require compatibility conditions between the initial velocity and the no-slip condition, which involve the non-local initial pressure, and generic smooth initial data fails them. The initial velocity $`u_0` is attained in $`L^2` instead.
 
-## The drag
+The initial value problem is *well posed* if such a solution exists and is unique. Global existence of smooth solutions is open for general three-dimensional data, so well-posedness is not an assumption of the challenge but a part of it. It is only needed near the unperturbed flow, as explained below.
 
-The force of the fluid on the sphere at time $`t` is
-$$`F(t) = \int_{\partial B} \sigma(t, x)\, n(x) \, dS(x), \qquad \sigma = -p I + \frac{1}{\mathrm{Re}} \left( \nabla u + \nabla u^T \right),`
-where $`n(x) = x / |x|` is the outward normal of the sphere. The drag is its component in the direction of the flow, and we measure it with the drag coefficient
-$$`C_D(t) = \frac{F(t) \cdot e_1}{\tfrac{1}{2} \cdot \tfrac{\pi}{4}} = \frac{8}{\pi} F(t) \cdot e_1.`
+## The initial velocity
 
-From a certain Reynolds number on, the flow never becomes steady, so instead of the drag at a fixed time we look at its long-term average
-$$`\bar C_D = \lim_{T \to \infty} \frac{1}{T} \int_0^T C_D(t) \, dt.`
-For low Reynolds numbers the flow converges to a steady state and $`\bar C_D` is simply its drag. To measure how unsteady the flow is, we are also interested in the variance
-$$`\sigma_D^2 = \lim_{T \to \infty} \frac{1}{T} \int_0^T \left( C_D(t) - \bar C_D \right)^2 dt.`
+The initial velocity has to be compatible with the boundary conditions: divergence free, zero on the sphere and equal to $`e_1` at infinity. The basic example is obtained from the vector potential $`A(x) = \tfrac{1}{2} e_1 \times x` of the uniform flow, $`\nabla \times A = e_1`. Take a smooth cutoff $`f` with $`f(r) = 0` for $`r \le 1` and $`f(r) = 1` for $`r \ge 2`, and set
+$$`\bar u_0 = \nabla \times \big( f(|x|) A(x) \big).`
+This field is divergence free, vanishes on the sphere and equals $`e_1` for $`|x| \ge 2`: it is the free stream with the fluid near the sphere at rest.
 
-Part of the problem is to determine whether these numbers are well defined.
+The base flow $`\bar u_0` is axisymmetric, and so is everything computed from it: a solution that starts axisymmetric stays axisymmetric forever. Above $`\mathrm{Re} \approx 210`, however, the axisymmetric flow is unstable, and nature never realizes it. To rule out such unphysical solutions, we add a small random perturbation
+$$`u_0 = \bar u_0 + \frac{\varepsilon}{N} \nabla \times (\chi \Psi_\xi), \qquad
+\Psi_\xi(x) = \sum_{k \in \mathbb{Z}^3} \sum_{m = 1}^{3} e^{-|k|} \big( \xi_{k,m}^{\cos} \cos(k \cdot x) + \xi_{k,m}^{\sin} \sin(k \cdot x) \big) e_m,`
+where the coefficients $`\xi` are independent and uniformly distributed on $`[-1, 1]`, $`\chi` is a smooth cutoff vanishing for $`|x| \le 1` and $`|x| \ge 4`, and $`N = \sum_{k, m} e^{-|k|} (1 + |k|)` normalizes the perturbation so that it is of size $`\varepsilon` for every sample. Taking the curl keeps the perturbation divergence free, and the cutoff keeps the no-slip condition and finite energy.
 
-## The initial conditions
+The repository proves that this setup does what it should: every sample is admissible initial data, and for every $`\varepsilon \neq 0` almost every sample breaks the axial symmetry.
 
-There is one complication: how do we choose the initial condition? My conjecture is that, thanks to the viscosity, the initial condition does not really matter for $`\bar C_D` and $`\sigma_D^2`. To avoid unphysical solutions, we pose the problem as an average over a family of random initial conditions
-$$`u_0 = \bar u_0 + \nabla \times \varphi,`
-where $`\varphi` is a random smooth vector field supported in the shell $`\{ 3/4 \le |x| \le 2 \}`, distributed according to a probability measure $`\mu`. The perturbation $`\nabla \times \varphi` is again divergence free and vanishes near the sphere and at infinity, so every such $`u_0` satisfies the boundary conditions. The quantities of the challenge are then
-$$`
-\bar C_D(\mathrm{Re}) = \mathbb{E}_{\varphi \sim \mu} \left[ \bar C_D \right], \qquad
-\sigma_D^2(\mathrm{Re}) = \mathbb{E}_{\varphi \sim \mu} \left[ \sigma_D^2 \right].
-`
-
-_TODO: choose $`\mu` concretely, for example $`\varphi = \varepsilon \sum_{k=1}^N \xi_k \varphi_k` with fixed smooth fields $`\varphi_k` and independent standard Gaussian $`\xi_k`. Should the expectation also count the spread of $`\bar C_D` between initial conditions when the flow has several attractors?_
+My conjecture is that, thanks to the viscosity, the initial velocity does not really matter for the long-term statistics of the force. The perturbation only serves to break the symmetry, so all statistics are taken in the limit $`\varepsilon \to 0^+`.
 
 The measure over the initial conditions is the weakest point of this formulation. Its role is to rule out mathematical "bugs" in the statement, such as unstable solutions or a potential finite-time blowup from adversarially constructed initial conditions. Neither is a physically relevant scenario.
 
+## The force
+
+The force of the fluid on the sphere at time $`t` is
+$$`F(t) = \int_{\partial B_1} \sigma n \, dS, \qquad \sigma = -p I + \nu \left( \nabla v + \nabla v^T \right),`
+where $`n(x) = x` is the normal of the sphere pointing into the fluid. We measure it with the force coefficients
+$$`C(t) = \frac{F(t)}{\tfrac{1}{2} \rho U^2 \pi a^2} = \frac{2}{\pi} F(t).`
+Its first component $`C_D = C_1` is the drag coefficient, and the other two are the lift and side force coefficients.
+
+## The statistics
+
+From a certain Reynolds number on, the flow never becomes steady, so instead of the force at a fixed time we look at its long-term statistics. Denote by $`\langle \cdot \rangle_T` the time average over the window $`[1, 1 + T]`, which starts away from the start-up of the flow at $`t = 0`, and by $`\mathbb{E}` the average over the random initial velocity. The *mean force coefficients* are
+$$`\bar C_i = \lim_{\varepsilon \to 0^+} \lim_{T \to \infty} \mathbb{E} \left[ \langle C_i \rangle_T \right],`
+and the mean drag coefficient $`\bar C_D = \bar C_1` is the main quantity of the challenge. To measure how unsteady the flow is, we are also interested in the covariances of the force fluctuations
+$$`\Sigma_{ij} = \lim_{\varepsilon \to 0^+} \lim_{T \to \infty} \mathbb{E} \left[ \langle C_i C_j \rangle_T - \langle C_i \rangle_T \langle C_j \rangle_T \right].`
+These are the fluctuations in time within one run, averaged over the runs: $`\sqrt{\Sigma_{11}}` is the root mean square of the drag fluctuation. It is zero in the steady regimes, and it does not mix in the spread between runs that settle into different states (at $`\mathrm{Re} = 250` the oblique wake can point in any direction).
+
+Part of the problem is to show that these limits exist. If the long-term average turns out to be the same for almost every initial velocity, the conjecture above, then the ensemble average reduces to a single run; the repository proves this reduction.
+
 ## The program
 
-A program cannot output a real number, so for a given Reynolds number we ask for a program that produces a floating-point number, together with a proof that it is close to the ideal value. In Lean, the statement could look like this:
+A program cannot output a real number, so for a given Reynolds number we ask for floating-point numbers that are provably close to the ideal values. A float `x` approximates a real number `J` if
+$$`|J - x| < 0.01 \cdot |x| + 2^{-149},`
+i.e. up to a relative error of one percent. The absolute term is the smallest positive single-precision number, and on the other end the output $`\pm\infty` is accepted for $`|J| > 2^{128}`, just above the largest single-precision number. A solver computing in double precision therefore has ample headroom at both ends, with no special handling of underflow or overflow. Overflow is not academic: in the Stokes regime $`C_D \approx 24/\mathrm{Re}` exceeds $`2^{128}` for $`\mathrm{Re} \lesssim 10^{-37}`.
+
+The program returns all the statistics at once:
 ```
-/-- The time- and ensemble-averaged drag coefficient `C̄_D(Re)` defined above. -/
-noncomputable def meanDrag (Re : ℝ) : ℝ := sorry
+structure ForceStatistics where
+  mean : Fin 3 → Float
+  covariance : Fin 3 → Fin 3 → Float
 
-def dragCoefficient (Re : Float) : Float := sorry
+def IsCertifiedSolverOn (S : Set Float) (solver : (Re : Float) → ForceStatistics) : Prop :=
+  ∀ Re ∈ S, IsWellPosedForSmallPerturbations Re.toReal ∧ (solver Re).IsCertified Re.toReal
 
-theorem dragCoefficient_spec (Re : Float) (hRe : 0 < Re) :
-    |toReal (dragCoefficient Re) - meanDrag (toReal Re)|
-      ≤ 0.01 * |meanDrag (toReal Re)| + ulp (meanDrag (toReal Re)) := sorry
+def IsCertifiedSolver (solver : (Re : Float) → ForceStatistics) : Prop :=
+  IsCertifiedSolverOn allReynoldsNumbers solver
 ```
-In words: for every positive Reynolds number, the program computes the averaged drag coefficient up to a relative error of one percent and the rounding of the result.
+*The challenge* is to write `solver` and prove `IsCertifiedSolver solver`: for every finite positive Reynolds number, the initial value problem is well posed for all small perturbations, all the limits above exist, and every number the solver returns is within one percent of the corresponding statistic.
 
-_TODO: the same requirement for the variance $`\sigma_D^2`, which can be zero, so probably relative to $`\bar C_D^2` rather than to itself._
-
-The program also has to be efficient. If a well-tested simulation code runs overnight on a desktop computer with a similar observed error, but the submitted program needs a supercomputer for months, the solution is of very little practical interest and I would consider it rather unsatisfactory.
-
-_TODO: state the runtime budget precisely, e.g. relative to a reference solver on reference hardware._
+Two requirements cannot be expressed in Lean's logic and are part of the challenge outside the formal statement. First, `solver` must be a real program: compiled, executable code, with no `noncomputable`, no `Classical.choice` and no table of precomputed answers, and `#eval solver Re` must run. Second, the program has to be efficient. If a well-tested simulation code runs overnight on a desktop computer with a similar observed error, but the submitted program needs a supercomputer for months, the solution is of very little practical interest and I would consider it rather unsatisfactory.
 
 # Partial resolutions
 
 The ultimate goal is a program that works for any Reynolds number. Partial resolutions are more than welcome too, for example:
 
-* *A range of Reynolds numbers*, i.e. the theorem above with the hypothesis $`\mathrm{Re} \in [a, b]`. Up to $`\mathrm{Re} \approx 200`, where the flow is steady and axisymmetric, I believe this is within reach of standard techniques.
-* *Real semantics only*: a program generic in the scalar type, `{R Rs : Type} [RealModelOps R Rs]`, with the bound proved for `R = ℝ` and the program run with `R = Float`. This is the approach of the example in the announcement post, and it leaves the floating-point rounding out of the proof.
-
-```
-def dragCoefficient {R Rs : Type} [RealModelOps R Rs] (Re : R) : R := sorry
-
-theorem dragCoefficient_spec (Re : ℝ) (hRe : Re ∈ Set.Icc 1 200) :
-    |dragCoefficient (R := ℝ) Re - meanDrag Re| ≤ 0.01 * |meanDrag Re| := sorry
-```
-
-_TODO: which standard results may be assumed as hypotheses (existence and regularity of solutions, existence of the limits) and still count as a partial resolution._
+* *The benchmark Reynolds numbers.* `IsCertifiedSolverOn benchmarkReynoldsNumbers solver`, with one Reynolds number per regime: $`1` (creeping flow), $`100` (steady axisymmetric wake), $`250` (steady oblique wake), $`300` (periodic shedding) and $`1000` (chaotic wake).
+* *A range of Reynolds numbers*, i.e. `IsCertifiedSolverOn S solver` for an interval `S`. Up to $`\mathrm{Re} \approx 200`, where the flow is steady and axisymmetric, I believe this is within reach of standard techniques.
+* *Only the mean drag*, without the lift and the covariances.
+* *Real semantics only*: a program generic in the scalar type, `{R Rs : Type} [RealModelOps R Rs]`, with the bound proved for `R = ℝ` and the program run with `R = Float`. This is the approach of the example in the announcement post, and it leaves the floating-point rounding out of the proof. The repository depends only on Mathlib, so this variant is stated informally.
 
 # Reference data
 
-_TODO: experimental curves and high-accuracy numerical results to compare against._
+The challenge is not about obtaining the numbers; engineers have known them for a century. For orientation:
+
+* the empirical correlation of Schiller and Naumann, $`C_D \approx \frac{24}{\mathrm{Re}} \left( 1 + 0.15\, \mathrm{Re}^{0.687} \right)` for $`\mathrm{Re} < 800`, gives $`C_D \approx 1.09` at $`\mathrm{Re} = 100`, $`0.74` at $`250` and $`0.68` at $`300`;
+* the standard drag curve (Clift, Grace and Weber, _Bubbles, Drops, and Particles_, 1978) gives $`C_D \approx 0.47` at $`\mathrm{Re} = 1000`;
+* for the periodic regime, Johnson and Patel (1999) report at $`\mathrm{Re} = 300` a mean drag coefficient of about $`0.656`, a mean lift coefficient of about $`0.069` and a shedding Strouhal number of about $`0.137`.
+
+Correlations like these are only accurate to a few percent, and none of these numbers comes with a guarantee.
 
 # Where SciLean stands
 
-_TODO: which pieces exist (NumLean, SciLeanFEM, SciLeanAMR, …) and which are missing._
+The libraries released today provide the infrastructure on the program side: NumLean's `RealModelOps` for programs that are proved over the real numbers and run in floating point, its tensors, sparse matrices and kernel language for fast code on the CPU and, with NumLeanOpenCL, on the GPU, rounding error bounds for its operations, and SciLean's quadrature, linear algebra and solvers with their specifications.
+
+What is missing is most of the problem-specific part:
+
+* a verified finite element library: elements, meshes, assembly and their error estimates (I'm working on one on top of SciLean);
+* meshes of the exterior domain with a truncated far field, and the estimate of the truncation error;
+* a posteriori error estimates for the stationary and time-dependent Navier–Stokes equations, which turn a computed solution into a proof that the true solution is close;
+* on the mathematical side, the existence and uniqueness theory of Navier–Stokes in exterior domains, which Mathlib does not have yet;
+* for the unsteady regimes, control of long-time averages, for which I'm not aware of any rigorous technique.
+
+The first three items should be enough for the steady regimes, which is why I believe $`\mathrm{Re} \approx 200` is within reach.
 
 # How to take part
 
-_TODO: where to submit, discussion, leaderboard._
+The formal statement lives in the [SphereDragChallenge](https://github.com/scilean/SphereDragChallenge) repository. If you find a bug in the statement, open an issue there: fixing the statement is the most valuable contribution right now. To announce a solution, partial or complete, open an issue with a link to the code and the proof; resolutions are listed in the repository's README. For discussion, use the comments below or the Lean Zulip.
