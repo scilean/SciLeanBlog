@@ -1,6 +1,6 @@
 import VersoBlog
-import SciLeanBlog.Front
-import SciLeanBlog.Posts
+import Front
+import Post
 
 open Verso Genre Blog Output Html
 
@@ -25,12 +25,12 @@ def theme : Theme :=
   { Theme.default with
     postTemplate := do return (← Theme.default.postTemplate) ++ giscus }
 
-/-- The output root is the root of the site, and `scripts/build_site.sh` uses only `blog/` and the
-assets from it. A blog cannot be the root of a Verso `Site`: at this revision only a blog directory
-is registered in the traversal, and generating a root blog reports an error. -/
+/-- A site with a blog of this one post. `scripts/build_post.sh` keeps only the post's page and Verso's
+assets. A blog cannot be the root of a Verso `Site` at this revision, so it sits under a title page. -/
 def site : Site :=
-  .page (%docName? SciLeanBlog.Front) (%doc? SciLeanBlog.Front)
-    #[.blog "blog" (%docName? SciLeanBlog.Front) (%doc? SciLeanBlog.Front) SciLeanBlog.posts]
+  .page (%docName? Front) (%doc? Front)
+    #[.blog "blog" (%docName? Front) (%doc? Front)
+      #[{ id := (%docName? Post), contents := (%doc? Post) }]]
 
 def main (args : List String) : IO UInt32 :=
   blogMain theme site (options := args)
