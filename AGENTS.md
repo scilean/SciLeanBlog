@@ -12,7 +12,9 @@ logs or internal notes.
   `--drafts`. The page gets its own copy of Verso's assets, and its links to them are rewritten,
   because posts from different Verso versions must not share asset files.
 - The website repository `scilean/scilean.github.io` copies `_out/blog/*/` with its `scripts/update.sh`
-  and writes the blog index itself. The giscus settings point at that repository's discussions.
+  and writes the blog index itself. It also puts every post into the header, footer and style of the
+  site, keeping only Verso's `<head>` assets and the post's `<main>`, so the theme in `BlogMain.lean`
+  only decides what is inside `<main>` (and the giscus script there). The giscus settings point at that repository's discussions.
 
 ## Rules for posts
 
