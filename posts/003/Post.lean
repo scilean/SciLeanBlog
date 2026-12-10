@@ -2,7 +2,7 @@ import VersoBlog
 
 open Verso Genre Blog
 
-#doc (Post) "SciLean by example: the ground state of a crystal" =>
+#doc (Post) "The sphere drag challenge" =>
 
 %%%
 authors := ["Tomáš Skřivan"]
@@ -11,124 +11,144 @@ categories := []
 draft := true
 %%%
 
-In the [announcement of NumLean and SciLean](blog/2026-11-14-scilean-scientific-computing-in-lean/) I argued that with AI and Lean we can focus on formulating scientific problems mathematically and on stating in what approximate sense we want them solved, and let the computer produce the code, with a formal guarantee that it computes what we asked for. In this post I show what such a workflow looks like on a small example.
+Along with the announcement of NumLean and SciLean, I would like to propose a challenge, an open problem that can guide the development of these libraries.
 
-_TODO: links point to SciLean `master`; check them once the Schrödinger example is merged and the repository is public. Once SciLeanDocs is on `v4.35.0`, the code blocks can become checked `lean'` blocks._
+The problem is easy to state: write a program that computes the drag force on a sphere moving through a liquid, with a formal guarantee on its error. The precise statement is formalized in Lean in the repository [SphereDragChallenge](https://github.com/scilean/SphereDragChallenge), and this post explains it.
 
-Let's study the behavior of an electron in a crystal. For the sake of exposition, we will consider only a very simplified, one-dimensional version of the problem.
+The challenge has several purposes.
 
-The dynamics of the electron is described by the Schrödinger equation, in which the crystal structure enters through an $`L`-periodic potential $`V`. In units where $`\hbar = m = 1`, it reads
+First, I believe that resolving it up to a Reynolds number of roughly 200 requires relatively standard techniques. In that range the flow around the sphere settles into a steady state, and the problem becomes a nice testing ground for a formally verified finite element library, which the challenge needs anyway.
+
+Second, in the years of working on SciLean I have always struggled to explain to the software verification community why I'm working on this project. In the announcement post I'm trying to convey that proving the absolute correctness of numerical programs is often not helpful, not practical or not possible. I would like to be proven wrong, and a resolution of this challenge would make me update my priors. In the meantime, I hope the challenge helps the formal verification community see that formal methods can bring a lot to scientific computing even when they are not used to provide full formal correctness.
+
+Lastly, it is a taunt to all the big AI companies. They are mining the big open problems of mathematics, leaving mathematicians in disarray and the public wondering what the point of resolving these problems was in the first place. I believe that resolving this challenge for high Reynolds numbers requires, to a certain degree, solving "the turbulence problem": predicting turbulent flows efficiently and accurately. Achieving that could have a huge engineering impact! So please, throw your compute and your millions of dollars at it. I have provided the basic infrastructure for talking about numerical methods in Lean; now it is your turn.
+
+Before stating the problem precisely, a disclaimer: I'm not a professional mathematician, and the formulation below might contain bugs. A negative resolution, i.e. showing that the problem as stated is not well posed, is of little interest (we can solve Millennium problems for breakfast now). If the statement turns out to be broken, the right fix is probably a stricter assumption on the initial conditions, or an additional term in the Navier–Stokes equations that prevents unphysical behavior in extreme regimes, and I'm happy to amend it.
+
+# The regimes
+
+The difficulty of the problem depends heavily on the Reynolds number $`\mathrm{Re} = 2 a U / \nu`, where $`a` is the radius of the sphere, $`U` its speed and $`\nu` the kinematic viscosity of the fluid. The flow behind a sphere goes through a well-studied sequence of regimes:
+
+* $`\mathrm{Re} \ll 1`: creeping (Stokes) flow, with the closed form $`C_D = 24/\mathrm{Re}` and Oseen's correction $`C_D \approx \frac{24}{\mathrm{Re}} \left( 1 + \frac{3}{16} \mathrm{Re} \right)`.
+* $`\mathrm{Re} \approx 20`–$`210`: steady axisymmetric flow, with a recirculation bubble behind the sphere that grows with $`\mathrm{Re}`.
+* $`\mathrm{Re} \approx 210`–$`270`: still steady, but the axial symmetry is broken and the wake is oblique, so the sphere also feels a lift force.
+* $`\mathrm{Re} \approx 270`–$`350`: periodic vortex shedding.
+* $`\mathrm{Re} \gtrsim 350`: the shedding becomes irregular and the wake gradually turns chaotic, then turbulent.
+* $`\mathrm{Re} \approx 3 \cdot 10^5`: the drag crisis, where the boundary layer turns turbulent and the drag drops sharply.
+
+The thresholds are from the linear stability analysis of Natarajan and Acrivos (J. Fluid Mech. 254, 1993) and the simulations of Johnson and Patel (J. Fluid Mech. 378, 1999) and Tomboulides and Orszag (J. Fluid Mech. 416, 2000); the drag crisis was measured by Achenbach (J. Fluid Mech. 54, 1972).
+
+# Mathematical formulation
+
+We work in the frame of the sphere, in units where the radius of the sphere, its speed and the density of the fluid are all equal to one. The sphere is the unit ball $`B_1`, the fluid fills the exterior domain $`\Omega = \mathbb{R}^3 \setminus \bar B_1`, and far from the sphere the fluid moves with velocity $`e_1 = (1, 0, 0)`. The only parameter left is the Reynolds number, which enters through the viscosity $`\nu = 2 / \mathrm{Re}`.
+
+## The flow
+
+The velocity $`v(x, t)` and the pressure $`p(x, t)` of the fluid solve the incompressible Navier–Stokes equations
 $$`
 \begin{aligned}
-i \frac{\partial \psi}{\partial t} &= -\frac{1}{2} \frac{\partial^2 \psi}{\partial x^2} + V(x)\, \psi \\
-\psi(t, x + L) &= \psi(t, x)
+\partial_t v + (v \cdot \nabla) v + \nabla p &= \nu \Delta v, & \nabla \cdot v &= 0 & &\text{in } \Omega \times (0, \infty), \\
+v &= 0 & & & &\text{on } \partial B_1 \times (0, \infty), \\
+v(x, t) &\to e_1, & p(x, t) &\to 0 & &\text{as } |x| \to \infty, \\
+v(\cdot, t) &\to u_0 & & & &\text{in } L^2(\Omega) \text{ as } t \to 0^+.
 \end{aligned}
 `
+The condition $`v = 0` on the sphere is the no-slip condition, and the pressure is normalized to vanish at infinity.
 
-The question we will try to answer is: what is the ground state energy of this system, and how does it change when we perturb the potential?
+We ask for classical solutions: smooth up to the sphere for positive times, with a finite-energy perturbation of the free stream, $`v - e_1 \in L^2(\Omega)`, and finite dissipation, $`\nabla v \in L^2(\Omega \times (0, T))`. Smoothness only for $`t > 0` is deliberate. Smoothness up to $`t = 0` would require compatibility conditions between the initial velocity and the no-slip condition, which involve the non-local initial pressure, and generic smooth initial data fails them. The initial velocity $`u_0` is attained in $`L^2` instead.
 
-The ground state energy is the smallest energy among all possible states:
+The initial value problem is *well posed* if such a solution exists and is unique. Global existence of smooth solutions is open for general three-dimensional data, so well-posedness is not an assumption of the challenge but a part of it. It is only needed near the unperturbed flow, as explained below.
 
-$$`
-\begin{aligned}
-E_0 = \inf \Bigg\{ & \int_0^L \tfrac{1}{2} |\psi'(x)|^2 + V(x)\, |\psi(x)|^2 \, dx \;\Bigg|\; \\
-& \psi \in C^2(\mathbb{R}, \mathbb{C}),\ \psi(x + L) = \psi(x),\ \int_0^L |\psi(x)|^2 \, dx = 1 \Bigg\}.
-\end{aligned}
-`
+## The initial velocity
 
-In Lean, we define $`E_0` as the function `groundEnergy`:
+The initial velocity has to be compatible with the boundary conditions: divergence free, zero on the sphere and equal to $`e_1` at infinity. The basic example is obtained from the vector potential $`A(x) = \tfrac{1}{2} e_1 \times x` of the uniform flow, $`\nabla \times A = e_1`. Take a smooth cutoff $`f` with $`f(r) = 0` for $`r \le 1` and $`f(r) = 1` for $`r \ge 2`, and set
+$$`\bar u_0 = \nabla \times \big( f(|x|) A(x) \big).`
+This field is divergence free, vanishes on the sphere and equals $`e_1` for $`|x| \ge 2`: it is the free stream with the fluid near the sphere at rest.
 
+The base flow $`\bar u_0` is axisymmetric, and so is everything computed from it: a solution that starts axisymmetric stays axisymmetric forever. Above $`\mathrm{Re} \approx 210`, however, the axisymmetric flow is unstable, and nature never realizes it. To rule out such unphysical solutions, we add a small random perturbation
+$$`u_0 = \bar u_0 + \frac{\varepsilon}{N} \nabla \times (\chi \Psi_\xi), \qquad
+\Psi_\xi(x) = \sum_{k \in \mathbb{Z}^3} \sum_{m = 1}^{3} e^{-|k|} \big( \xi_{k,m}^{\cos} \cos(k \cdot x) + \xi_{k,m}^{\sin} \sin(k \cdot x) \big) e_m,`
+where the coefficients $`\xi` are independent and uniformly distributed on $`[-1, 1]`, $`\chi` is a smooth cutoff vanishing for $`|x| \le 1` and $`|x| \ge 4`, and $`N = \sum_{k, m} e^{-|k|} (1 + |k|)` normalizes the perturbation so that it is of size $`\varepsilon` for every sample. Taking the curl keeps the perturbation divergence free, and the cutoff keeps the no-slip condition and finite energy.
+
+The repository proves that this setup does what it should: every sample is admissible initial data, and for every $`\varepsilon \neq 0` almost every sample breaks the axial symmetry.
+
+My conjecture is that, thanks to the viscosity, the initial velocity does not really matter for the long-term statistics of the force. The perturbation only serves to break the symmetry, so all statistics are taken in the limit $`\varepsilon \to 0^+`.
+
+The measure over the initial conditions is the weakest point of this formulation. Its role is to rule out mathematical "bugs" in the statement, such as unstable solutions or a potential finite-time blowup from adversarially constructed initial conditions. Neither is a physically relevant scenario.
+
+## The force
+
+The force of the fluid on the sphere at time $`t` is
+$$`F(t) = \int_{\partial B_1} \sigma n \, dS, \qquad \sigma = -p I + \nu \left( \nabla v + \nabla v^T \right),`
+where $`n(x) = x` is the normal of the sphere pointing into the fluid. We measure it with the force coefficients
+$$`C(t) = \frac{F(t)}{\tfrac{1}{2} \rho U^2 \pi a^2} = \frac{2}{\pi} F(t).`
+Its first component $`C_D = C_1` is the drag coefficient, and the other two are the lift and side force coefficients.
+
+## The statistics
+
+From a certain Reynolds number on, the flow never becomes steady, so instead of the force at a fixed time we look at its long-term statistics. Denote by $`\langle \cdot \rangle_T` the time average over the window $`[1, 1 + T]`, which starts away from the start-up of the flow at $`t = 0`, and by $`\mathbb{E}` the average over the random initial velocity. The *mean force coefficients* are
+$$`\bar C_i = \lim_{\varepsilon \to 0^+} \lim_{T \to \infty} \mathbb{E} \left[ \langle C_i \rangle_T \right],`
+and the mean drag coefficient $`\bar C_D = \bar C_1` is the main quantity of the challenge. To measure how unsteady the flow is, we are also interested in the covariances of the force fluctuations
+$$`\Sigma_{ij} = \lim_{\varepsilon \to 0^+} \lim_{T \to \infty} \mathbb{E} \left[ \langle C_i C_j \rangle_T - \langle C_i \rangle_T \langle C_j \rangle_T \right].`
+These are the fluctuations in time within one run, averaged over the runs: $`\sqrt{\Sigma_{11}}` is the root mean square of the drag fluctuation. It is zero in the steady regimes, and it does not mix in the spread between runs that settle into different states (at $`\mathrm{Re} = 250` the oblique wake can point in any direction).
+
+Part of the problem is to show that these limits exist. If the long-term average turns out to be the same for almost every initial velocity, the conjecture above, then the ensemble average reduces to a single run; the repository proves this reduction.
+
+## The program
+
+A program cannot output a real number, so for a given Reynolds number we ask for floating-point numbers that are provably close to the ideal values. A float `x` approximates a real number `J` if
+$$`|J - x| < 0.01 \cdot |x| + 2^{-149},`
+i.e. up to a relative error of one percent. The absolute term is the smallest positive single-precision number, and on the other end the output $`\pm\infty` is accepted for $`|J| > 2^{128}`, just above the largest single-precision number. A solver computing in double precision therefore has ample headroom at both ends, with no special handling of underflow or overflow. Overflow is not academic: in the Stokes regime $`C_D \approx 24/\mathrm{Re}` exceeds $`2^{128}` for $`\mathrm{Re} \lesssim 10^{-37}`.
+
+The program returns all the statistics at once:
 ```
-noncomputable
-def energy (V : ℝ → ℝ) (L : ℝ) (ψ : ℝ → ℂ) : ℝ :=
-  ∫ x in (0 : ℝ)..L, ‖deriv ψ x‖ ^ 2 / 2 + V x * ‖ψ x‖ ^ 2
+structure ForceStatistics where
+  mean : Fin 3 → Float
+  covariance : Fin 3 → Fin 3 → Float
 
-structure IsState (L : ℝ) (ψ : ℝ → ℂ) : Prop where
-  contDiff : ContDiff ℝ 2 ψ
-  periodic : Function.Periodic ψ L
-  normalized : ∫ x in (0 : ℝ)..L, ‖ψ x‖ ^ 2 = 1
+def IsCertifiedSolverOn (S : Set Float) (solver : (Re : Float) → ForceStatistics) : Prop :=
+  ∀ Re ∈ S, IsWellPosedForSmallPerturbations Re.toReal ∧ (solver Re).IsCertified Re.toReal
 
-noncomputable
-def groundEnergy (V : ℝ → ℝ) (L : ℝ) : ℝ :=
-  ⨅ ψ : {ψ : ℝ → ℂ // IsState L ψ}, energy V L ψ
+def IsCertifiedSolver (solver : (Re : Float) → ForceStatistics) : Prop :=
+  IsCertifiedSolverOn allReynoldsNumbers solver
 ```
-Here `⨅` is Mathlib's notation for the infimum, which is taken over all admissible states.
+*The challenge* is to write `solver` and prove `IsCertifiedSolver solver`: for every finite positive Reynolds number, the initial value problem is well posed for all small perturbations, all the limits above exist, and every number the solver returns is within one percent of the corresponding statistic.
 
-Our goal now is to obtain a computable function that approximates `groundEnergy` in some well-defined sense. We will call this function `groundState`, because in addition to the energy it also computes an approximation of the ground state itself. Using NumLean's abstractions such as `RealModelOps`, which says that `R` has the operations of the real numbers and that `Rs` behaves like an array of values of type `R`, we can write down the declaration of `groundState` as:
-```
-variable {R : Type} {Rs : Type} [RealModelOps R Rs]
+Two requirements cannot be expressed in Lean's logic and are part of the challenge outside the formal statement. First, `solver` must be a real program: compiled, executable code, with no `noncomputable`, no `Classical.choice` and no table of precomputed answers, and `#eval solver Re` must run. Second, the program has to be efficient. If a well-tested simulation code runs overnight on a desktop computer with a similar observed error, but the submitted program needs a supercomputer for months, the solution is of very little practical interest and I would consider it rather unsatisfactory.
 
-variable (R) in
-structure GroundState (n : ℕ) where
-  -- the discrete energy of `state`
-  energy : R
-  -- the wavefunction at the nodes `xᵢ = i L / n`, positive and normalized
-  state : R^[n]
+# Partial resolutions
 
-def groundState (V : R → R) (L : R) (n : ℕ) (iterations : ℕ := 100) : GroundState R n := sorry
-```
+The ultimate goal is a program that works for any Reynolds number. Partial resolutions are more than welcome too, for example:
 
-The body of `groundState` is a placeholder `sorry`, which will be filled in by the AI. The declaration already anticipates the approximations we will make in the implementation: we have to discretize space into `n` nodes, and we will compute the eigenvalue and the eigenstate with the power method, running `iterations` steps. Before writing down in what approximate sense `groundState` computes `groundEnergy`, let's have a closer look at the main idea behind NumLean, the typeclass `RealModelOps`.
+* *The benchmark Reynolds numbers.* `IsCertifiedSolverOn benchmarkReynoldsNumbers solver`, with one Reynolds number per regime: $`1` (creeping flow), $`100` (steady axisymmetric wake), $`250` (steady oblique wake), $`300` (periodic shedding) and $`1000` (chaotic wake).
+* *A range of Reynolds numbers*, i.e. `IsCertifiedSolverOn S solver` for an interval `S`. Up to $`\mathrm{Re} \approx 200`, where the flow is steady and axisymmetric, I believe this is within reach of standard techniques.
+* *Only the mean drag*, without the lift and the covariances.
+* *Real semantics only*: a program generic in the scalar type, `{R Rs : Type} [RealModelOps R Rs]`, with the bound proved for `R = ℝ` and the program run with `R = Float`. This is the approach of the [crystal example](blog/2026-11-14-scilean-by-example-the-ground-state-of-a-crystal/), and it leaves the floating-point rounding out of the proof. The repository depends only on Mathlib, so this variant is stated informally.
 
-The typeclass `RealModelOps R Rs` allows us to write functions that are generic in the scalar type `R` and its storage type `Rs`. We can then instantiate a program with `R = ℝ` to prove its mathematical properties, or with `R = Float` to actually run it.
+# Reference data
 
-Proving the mathematical properties for `R = ℝ` gives us the first level of assurance: if we interpret all floating-point operations of the program as real number operations, the program computes what we want. To further increase the trust in the generated program, we can connect its `R = ℝ` and `R = Float` instantiations using the instances `LawfulRoundingROps Float` and `LawfulRoundingTensorRingOps (Buffer Float) Float`, which relate the floating-point operations to the real number operations with appropriate bounds on the rounding error. For simplicity, we will focus only on proving correctness for `R = ℝ` in this example.
+The challenge is not about obtaining the numbers; engineers have known them for a century. For orientation:
 
-Another advantage of writing programs that are generic in the scalar type `R` is that we can implement `RealModelOps` for GPU-backed arrays. We provide an OpenCL-backed implementation, `RealModelOps CLFloat (CLBuffer Float)`. The [announcement post](blog/2026-11-14-scilean-scientific-computing-in-lean/) says a bit more about it.
+* the empirical correlation of Schiller and Naumann, $`C_D \approx \frac{24}{\mathrm{Re}} \left( 1 + 0.15\, \mathrm{Re}^{0.687} \right)` for $`\mathrm{Re} < 800`, gives $`C_D \approx 1.09` at $`\mathrm{Re} = 100`, $`0.74` at $`250` and $`0.68` at $`300`;
+* the standard drag curve (Clift, Grace and Weber, _Bubbles, Drops, and Particles_, 1978) gives $`C_D \approx 0.47` at $`\mathrm{Re} = 1000`;
+* for the periodic regime, Johnson and Patel (1999) report at $`\mathrm{Re} = 300` a mean drag coefficient of about $`0.656`, a mean lift coefficient of about $`0.069` and a shedding Strouhal number of about $`0.137`.
 
-# Approximation specification
+Correlations like these are only accurate to a few percent, and none of these numbers comes with a guarantee.
 
-What should the specification of `groundState` look like? The natural specification is that, for a given allowed error, we know which values of `n` and `iterations` to pick:
+# Where SciLean stands
 
-```
-def nOfError (ε : Float) : ℕ := sorry
-def iterOfError (ε : Float) : ℕ := sorry
+The libraries released today provide the infrastructure on the program side: NumLean's `RealModelOps` for programs that are proved over the real numbers and run in floating point, its tensors, sparse matrices and kernel language for fast code on the CPU and, with NumLeanOpenCL, on the GPU, rounding error bounds for its operations, and SciLean's quadrature, linear algebra and solvers with their specifications.
 
-theorem groundState_approx (ε : Float) (V : Float → Float) (L : Float) (n iter : ℕ)
-    (hε : ε > 0) (hL : L > 0) (hn : n ≥ nOfError ε) (hiter : iter ≥ iterOfError ε) :
-    |toReal (groundState V L n iter).energy - groundEnergy (fun x => toReal (V (toFloat x))) (toReal L)|
-      ≤ toReal ε := sorry
-```
+What is missing is most of the problem-specific part:
 
-In words, we want two functions `nOfError` and `iterOfError` that, for a given error `ε`, tell us how to pick the number of nodes `n` and the number of power method iterations `iter` so that the computed ground state energy is off by at most `ε`.
+* a verified finite element library: elements, meshes, assembly and their error estimates (I'm working on one on top of SciLean);
+* meshes of the exterior domain with a truncated far field, and the estimate of the truncation error;
+* a posteriori error estimates for the stationary and time-dependent Navier–Stokes equations, which turn a computed solution into a proof that the true solution is close;
+* on the mathematical side, the existence and uniqueness theory of Navier–Stokes in exterior domains, which Mathlib does not have yet;
+* for the unsteady regimes, control of long-time averages, for which I'm not aware of any rigorous technique.
 
-As stated, this theorem is most likely either false or not very useful. The functions `nOfError` and `iterOfError` likely depend on the potential `V`. Of course, there are only finitely many functions `V : Float → Float`, so we could take the maximum of `nOfError` and `iterOfError` over all of them, but the resulting numbers would be so galactic that they would be absolutely impractical. Similarly, the potential `V` originates from some real-valued potential `V' : ℝ → ℝ`, on which we should likely impose some sensible conditions such as sufficient smoothness and periodicity. Another issue is: what if we choose `ε` close to the smallest positive floating-point number? This might force the implementation to employ some higher-precision arithmetic, which would tank the performance and overcomplicate the implementation.
+The first three items should be enough for the steady regimes, which is why I believe $`\mathrm{Re} \approx 200` is within reach.
 
-Even after ironing out all these issues, I think that providing an implementation satisfying such a specification, and proving that it does, would be unnecessarily difficult for most practical applications. A much better approach is to ask the AI to provide an implementation of `groundState` together with a proven theorem stating that it computes `groundEnergy` in some sensible approximate sense. Here is what the AI came up with:
+# How to take part
 
-```
-theorem groundState_energy_isBigO (V : ℝ → ℝ) (L : ℝ) (n k : ℕ → ℕ)
-    (hL : 0 < L) (hV : ContDiff ℝ 2 V) (hVL : Function.Periodic V L)
-    (hgs : ∃ ψ, IsGroundState V L ψ) (hn : Tendsto n atTop atTop) :
-    ∃ q ∈ Set.Ico (0 : ℝ) 1,
-      (fun j => (groundState V L (n j) (k j)).energy - groundEnergy V L)
-        =O[atTop] fun j => (L / n j) ^ 2 + q ^ k j :=
-  Spec.Examples.Schrodinger.groundState_energy_isBigO V L n k hV hL hVL hgs hn
-```
-In words: for a positive period (`hL`) and a twice continuously differentiable (`hV`), periodic (`hVL`) potential `V`, assuming that a ground state exists (`hgs`) and that the number of nodes $`n_j` goes to infinity as $`j \to \infty` (`hn`), there exists $`q \in [0, 1)` such that the error $`\varepsilon_j` of the computed energy behaves as
-$$`\varepsilon_j = \mathcal{O}\left( \left(\frac{L}{n_j}\right)^2 + q^{k_j} \right) \qquad \text{as } j \to \infty.`
-
-Let's dissect this statement. First of all, it is exactly the case where we prove properties of the program with all floating-point operations interpreted as real number operations, i.e. the `R = ℝ` case. Furthermore, it only gives us the asymptotic behavior of the program as we increase `n` and `k` (the iteration count).
-
-The assumptions `hL`, `hV`, `hVL` and `hn` are expected and natural. The assumption `hgs` about the existence of the ground state, however, is quite curious. Why do we need it? Well, we don't, but proving it is rather non-trivial and Mathlib is not yet well equipped to do it. It is also a standard textbook result that we can safely assume, and proving it just for this particular case would be a waste of resources.
-
-It is important to realize, however, that such assumptions will naturally arise in many real-world problems, and that it will be very hard or impractical to remove them. Consider a problem in fluid dynamics: the analogous assumption would be the existence and smoothness of solutions to the Navier–Stokes equations. Now we know that there are initial conditions that cause a blowup, but that does not mean that the solution does not exist for initial conditions of practical interest. Yet requiring a proof that the solution indeed exists could dwarf the effort of providing practically useful simulation code.
-
-Similarly, we can ask the AI how the ground state energy changes when we perturb the potential. For a potential `V lam` that depends on a parameter `lam`, the derivative of the ground state energy with respect to `lam` can be computed as the expectation of the perturbation `dV` under the computed ground state. This time the generated theorem states correctness only as a limit, without the rate of convergence we had before:
-```
-theorem groundState_expect_tendsto (V dV : ℝ → ℝ → ℝ) (L lam : ℝ) (n k : ℕ → ℕ)
-    (hV : ContDiff ℝ 2 ↿V) (hL : 0 < L)
-    (hVL : ∀ lam, Function.Periodic (V lam) L)
-    (hdV : ∀ lam x, HasDerivAt (fun lam => V lam x) (dV lam x) lam)
-    (hgs : ∃ ψ, IsGroundState (V lam) L ψ)
-    (hE : DifferentiableAt ℝ (fun lam => groundEnergy (V lam) L) lam)
-    (hn : Tendsto n atTop atTop) (hk : Tendsto k atTop atTop) :
-    Tendsto (fun j => (groundState (V lam) L (n j) (k j)).expect (dV lam) L) atTop
-      (𝓝 (deriv (fun lam => groundEnergy (V lam) L) lam)) :=
-  Spec.Examples.Schrodinger.groundState_expect_tendsto V dV L lam n k hV hL hVL hdV hgs hE hn hk
-```
-Apart from the previous assumptions, we also need to assume that the parametrized potential is differentiable in the parameter, with derivative `dV` (`hdV`). The most interesting new assumption is that the ground state energy is differentiable (`hE`). This assumption can probably be replaced by the assumption that the ground state is unique, i.e. that the eigenspace corresponding to the ground state energy is one-dimensional.
-
-# Summary
-
-To summarize the workflow: we start by writing down the ideal specification of the program. Then we let the AI generate the implementation and state in what approximate sense it computes the specification. After that, we enter an AI–human loop in which we refine the approximate specification to our satisfaction.
+The formal statement lives in the [SphereDragChallenge](https://github.com/scilean/SphereDragChallenge) repository. If you find a bug in the statement, open an issue there: fixing the statement is the most valuable contribution right now. To announce a solution, partial or complete, open an issue with a link to the code and the proof; resolutions are listed in the repository's README. For discussion, use the comments below or the Lean Zulip.

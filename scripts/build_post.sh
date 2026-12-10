@@ -37,6 +37,9 @@ for f in "$tmp"/-verso*; do
 done
 # The page has `<base href>` at the root of the site, so its links to the assets start at the root.
 # A draft gets the links of a published post, so the website's preview can show it at its final URL.
+# The number of the post orders the posts of one day in the blog index (scripts/blog_index.py of the
+# website), because Verso gives a post only a date.
+basename "$post" > "$out/.number"
 sed -i -e "s#\"-verso-#\"blog/$slug/-verso-#g" -e "s#'-verso-#'blog/$slug/-verso-#g" "$out/index.html"
 [ "$section" = blog ] || touch "$out/.draft"
 echo "$section/$slug"
