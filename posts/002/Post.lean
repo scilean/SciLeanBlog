@@ -6,14 +6,12 @@ open Verso Genre Blog
 
 %%%
 authors := ["Tomáš Skřivan"]
-date := {year := 2026, month := 11, day := 14}
+date := {year := 2026, month := 12, day := 15}
 categories := []
 draft := true
 %%%
 
-In the [announcement of NumLean and SciLean](blog/2026-11-14-scilean-scientific-computing-in-lean/) I argued that with AI and Lean we can focus on formulating scientific problems mathematically and on stating in what approximate sense we want them solved, and let the computer produce the code, with a formal guarantee that it computes what we asked for. In this post I show what such a workflow looks like on a small example.
-
-_TODO: links point to SciLean `master`; check them once the Schrödinger example is merged and the repository is public. Once SciLeanDocs is on `v4.35.0`, the code blocks can become checked `lean'` blocks._
+In the [announcement of NumLean and SciLean](blog/001/) I argued that with AI and Lean we can focus on formulating scientific problems mathematically and on stating in what approximate sense we want them solved, and let the computer produce the code, with a formal guarantee that it computes what we asked for. In this post I show what such a workflow looks like on a small example.
 
 Let's study the behavior of an electron in a crystal. For the sake of exposition, we will consider only a very simplified, one-dimensional version of the problem.
 
@@ -166,6 +164,6 @@ Notice what the theorems do not tell us: they say how the error behaves, not how
 
 Let me summarize the workflow. We start by writing down the ideal specification of the program. Then we let the AI generate the implementation and state in what approximate sense it computes the specification. After that, we enter an AI–human loop in which we refine the approximate specification to our satisfaction, and finally we run the program and check it against what we know.
 
-What did we gain? A short and fast program, a single tridiagonal solve per iteration, together with proofs that it computes the ground state energy and its derivative, rather than something that merely agrees with a test. What we did not get is a guaranteed number of correct digits. Explicit, practically useful error bounds are much harder to obtain, and asking for them on a really hard problem is the point of the [sphere drag challenge](blog/2026-11-14-the-sphere-drag-challenge/).
+What did we gain? A short and fast program, a single tridiagonal solve per iteration, together with proofs that it computes the ground state energy and its derivative, rather than something that merely agrees with a test. What we did not get is a guaranteed number of correct digits. Explicit, practically useful error bounds are much harder to obtain, and asking for them on a really hard problem is the point of the [Sphere Drag Challenge](blog/003/).
 
 If you would like to try this yourself, the example lives in SciLean: the program in `SciLeanExamples/Schrodinger.lean` and the theorems in `SciLeanExamples/SchrodingerSpec.lean`. Change the potential, or ask your AI for a different method together with a theorem about it, and see how far you get.

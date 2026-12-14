@@ -6,7 +6,7 @@ open Verso Genre Blog
 
 %%%
 authors := ["Tomáš Skřivan"]
-date := {year := 2026, month := 11, day := 14}
+date := {year := 2026, month := 12, day := 15}
 categories := []
 draft := true
 %%%
@@ -23,81 +23,27 @@ The curious thing about scientific computing is that the specification is often 
 
 I believe that using AI and Lean for scientific computing opens the door to exciting new research directions, in which we humans focus on mathematically formulating the real-world problems we care about and on stating in what approximate sense we want them solved. After that, we let the computer produce the code, carefully tuned to our hardware and with a formal guarantee that it computes what we asked for.
 
-You can see what such a workflow could look like on an example in [a separate post](blog/2026-11-14-scilean-by-example-the-ground-state-of-a-crystal/).
+You can see what such a workflow could look like on an example in [a separate post](blog/002/).
 
 # Overview of NumLean and SciLean
 
-Let me give a brief overview of all the libraries I'm making public today:
+Let me give a brief overview of the libraries I'm making public today:
 
-- *NumLean*: a library for working with multidimensional arrays
-- *SciLean*: a library of basic numerical analysis algorithms
-- *NumLeanAD*: an automatic differentiation engine
-- *NumLeanOpenCL*: an OpenCL backend for NumLean
-
-There are also two supporting libraries:
-
-- *NumLeanPerf*: performance benchmarks for NumLean, currently a comparison of NumLean with OpenBLAS and cuBLAS
-- *NumLeanNativeFalse*: a collection of adversarial attacks on the compiled binary that can cause hangs, crashes and sudden performance regressions, and that can prove `False` using `native_decide`
-
-Regarding the last library, I feel obliged to stress that it *does not* invalidate the soundness of Lean's kernel! Exploiting the compiled binary requires the tactic `native_decide`, which takes the result of running compiled code and adds it as an additional axiom. Currently, such axioms are not considered acceptable in a proof. All the released libraries follow this principle and do not allow `native_decide` in proofs. However, if we wish to use Lean as a programming language, we are forced to trust the compiler to a certain degree, because what these axioms express is exactly that the generated binary correctly executes Lean's semantics.
-
-## NumLean
-
-This is the core library that everything else is built on top of. Right now it consists of:
-
-- *Abstract interfaces*: NumLean defines a collection of abstract interfaces that _TODO: finish this sentence._
-- *Tensors*: The core type `Tensor X I`, also written as `X^[I]`, is a tensor of shape `I` with values in `X`. For example, `Float^[m, n]` is `Tensor Float (Fin m × Fin n)`, which is an `m×n` matrix of floating-point numbers.
-- *Small tensors*: `SmallTensor X shape` is an analogue of the core tensor type, specialized to be more performant for small ranks and dimensions. It should reduce heap allocations, and hopefully in the future it will be fully stack-allocated.
-- *Kernel DSL*: A specialized domain-specific language with well-defined semantics, which currently compiles down to either C or OpenCL. Tight loops that require the highest performance are written in this DSL. A high-level interface is also provided through functions like `Tensor.ofFnK` or `Tensor.map`, which automatically compile Lean code to this DSL together with a proof certificate. This DSL is still somewhat experimental.
-- *Sparse matrices*: A rather experimental implementation of sparse matrices.
-- *Rounding*: Worst-case rounding bounds for most of the core NumLean operations.
-
-## SciLean
-
-An experimental and mostly AI-generated library that contains basic numerical algorithms in the following areas: finite differences, interpolation, linear algebra, ODE solvers, optimization, quadrature and root finding.
-
-The library is structured as follows:
-
-- the main algorithm declarations are in `Topic/Basic.lean` or `Topic/Subtopic.lean`
-- the main theorems about the algorithms are in `Topic/Spec.lean` or `Topic/SubtopicSpec.lean`
-- the implementations and proofs are in `Topic/Internal/`
-
-The long-term plan is for all files outside of `Internal/` to be carefully curated by humans. The code in `Internal/` is to be considered ephemeral: it is not meant for human consumption and may be regenerated on demand. The purely mathematical theory in `Internal/Theory/` should ideally be migrated to Mathlib or Tau Ceti.
-
-In the short term, I'm mostly interested in figuring out a sustainable way of structuring this library so that it can contain all the basic numerical algorithms. So rather than going wide and adding all possible algorithms, I would like to go deep, for example by building a finite element library on top of it, which will help us refine the quadrature, linear algebra and interpolation parts.
-
-## NumLeanAD
-
-An automatic differentiation engine with somewhat mature support for forward and reverse mode AD, and experimental support for vectorized forward mode, sparse mode, monadic code and NumLean's kernel DSL.
-
-Its most prominent feature, apart from being verified all the way down to the epsilon-delta definition of the derivative, is that the AD engine operates directly on Lean expressions. A new differentiation rule is stated as a proven theorem and marked with the appropriate attribute. This gives a lot of flexibility: users can easily extend the engine with their own rules, including rules for their own custom extensions of Lean.
-
-To demonstrate the maturity of the AD engine, all the benchmarks of GradBench, a benchmark suite comparing different AD tools, have been implemented. You can see the results here _TODO: link to the results._ We achieve 0.6–3.0× the speed of hand-written C++ code. To see the AD in action, please have a look at the [implementation of the GradBench benchmarks](https://github.com/scilean/NumLeanAD/tree/main/Benchmarks/NumLeanADGradBench).
-
-## NumLeanOpenCL
-
-_TODO: write this section._
+- [NumLean](https://github.com/scilean/NumLean) is the core library that everything else is built on. It provides multidimensional arrays, such as `Float^[m, n]` for an `m×n` matrix of floating-point numbers, together with worst-case rounding bounds for most of the core operations. Tight loops are written in a kernel language with well-defined semantics, which compiles to C or OpenCL; see [how it compares to OpenBLAS and cuBLAS](benchmarks/site/).
+- [SciLean](https://github.com/scilean/SciLean) is a library of basic numerical algorithms: finite differences, interpolation, linear algebra, ODE solvers, optimization, quadrature and root finding.
+- [NumLeanAD](https://github.com/scilean/NumLeanAD) is an automatic differentiation engine with forward and reverse mode, verified all the way down to the epsilon-delta definition of the derivative. It operates directly on Lean expressions, and a new differentiation rule is just a proven theorem marked with an attribute, so you can easily extend the engine with your own rules.
+- [NumLeanOpenCL](https://github.com/scilean/NumLeanOpenCL) is an OpenCL backend for NumLean. It provides the type `CL Float` of floating-point numbers on the GPU, so that `Tensor (CL Float) I` is a tensor stored on the GPU.
 
 # Moving onwards
 
 Before laying out my plans for these libraries, I would like to take you back in time to the moment when I came up with the initial idea.
 
-Back in 2019, I saw Kevin Buzzard's talk [The Future of Mathematics?](https://www.youtube.com/watch?v=Dp-mQ3HxgDE&t=1289s), where I learned about this strange new programming language called Lean and about the effort to formalize all of mathematics. At the same time, I was getting frustrated by the fact that the physics simulation code I was writing as part of my PhD was full of mathematics, but by the time all the ideas were turned into C++, most of the mathematics was mangled beyond recognition.
-
-Kevin's talk got me thinking: once we have all of mathematics formalized, what can we do with it? Can we use it to help us write better physics simulation software? I got possessed by this question and started working on SciLean.
-
-Fast forward to mid 2025, and I had completely burned myself out. I had made some interesting progress, but the whole project was just too large. I would have needed a decade and a whole team to bring the ideas to their full potential.
-
-A year and a half later, we are at the point where all of mathematics is effectively formalized, or at most one button press and a few dollars away. Now I can point an AI at the half-broken prototypes I have collected over the years, suggest five different approaches that I never had the time to try out, press a button, and in the morning I have a working version ready for testing.
+Back in 2019, I saw Kevin Buzzard's talk [The Future of Mathematics?](https://www.youtube.com/watch?v=Dp-mQ3HxgDE&t=1289s), where I learned about this strange new programming language called Lean and about the effort to formalize all of mathematics. At the same time, I was getting frustrated by the fact that the physics simulation code I was writing as part of my PhD was full of mathematics, but by the time all the ideas were turned into C++, most of the mathematics was mangled beyond recognition. Kevin's talk got me thinking: once we have all of mathematics formalized, what can we do with it? Can we use it to help us write better physics simulation software? I got possessed by this question and started working on SciLean. Fast forward to mid 2025, and I had completely burned myself out. I had made some interesting progress, but the whole project was just too large. I would have needed a decade and a whole team to bring the ideas to their full potential. A year and a half later, we are at the point where all of mathematics is effectively formalized, or at most one button press and a few dollars away. Now I can point an AI at the half-broken prototypes I have collected over the years, suggest five different approaches that I never had the time to try out, press a button, and in the morning I have a working version ready for testing.
 
 I believe that I have finally created libraries that faithfully capture my vision of using Lean for scientific computing. For years, I was met with confusion and misunderstanding, such as "Why are you using Lean if you do not prove everything?" and "Lean is not a real programming language, it will be too slow!". I think both of these main objections can now be dispelled: all theorems are proven, and by using NumLean's kernel DSL for tight loops you can rival well-established libraries in terms of performance.
 
-So what comes next? If these libraries are to become successful, a wider community has to be built around them. In the long run, I imagine the two libraries being developed in different ways. NumLean will probably be maintained by a small core team that understands how each design choice affects the whole ecosystem. SciLean, on the other hand, should be community-driven, much like Mathlib or Tau Ceti.
+So what comes next? If these libraries are to become successful, a wider community has to be built around them. In the long run, I imagine the two libraries being developed in different ways. NumLean will probably be maintained by a small core team that understands how each design choice affects the whole ecosystem. SciLean, on the other hand, should be community-driven, much like Mathlib or Tau Ceti. I'm curious what other people will build with these libraries, so I encourage you to try them out, build something interesting with them, share your results, report any issues you run into, and come to the Lean Zulip to discuss your experience. Let's learn this strange new way of writing scientific computing code together.
 
-I'm curious what other people will build with these libraries, so I encourage you to try them out, build something interesting with them, share your results, report any issues you run into, and come to the Lean Zulip to discuss your experience. Let's learn this strange new way of writing scientific computing code together.
+Advances in mathematics are often motivated by big open problems, so I would like to propose one to guide the development of verified numerical software: the [Sphere Drag Challenge](blog/003/). It simply asks for a program that computes the drag on a sphere for an arbitrary Reynolds number, with a formal guarantee of correctness. I believe that current techniques can resolve the challenge up to a Reynolds number of about 200, which makes it a great motivation for developing formally verified finite element code. For high Reynolds numbers, to my understanding, we do not have a concrete plan for tackling the problem. I think that, to a certain extent, it will require resolving "the turbulence problem" of accurately predicting highly turbulent flows.
 
-Advances in mathematics are often motivated by big open problems, so I would like to propose one to guide the development of verified numerical software: the Sphere Drag Challenge. It simply asks for a program that computes the drag on a sphere for an arbitrary Reynolds number, with a formal guarantee of correctness.
-
-I believe that current techniques can resolve the challenge up to a Reynolds number of about 200, which makes it a great motivation for developing formally verified finite element code. For high Reynolds numbers, to my understanding, we do not have a concrete plan for tackling the problem. I think that, to a certain extent, it will require resolving "the turbulence problem" of accurately predicting highly turbulent flows.
-
-Lastly, I would like to thank the whole Lean prover community for the encouragement and support over the years! So please try out NumLean and SciLean and build something great with them!
+Lastly, I would like to thank the whole Lean prover community for the encouragement and support over the years while I was working on SciLean! So please try out NumLean and SciLean and build something great with it!

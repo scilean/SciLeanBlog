@@ -2,11 +2,11 @@ import VersoBlog
 
 open Verso Genre Blog
 
-#doc (Post) "The sphere drag challenge" =>
+#doc (Post) "The Sphere Drag Challenge" =>
 
 %%%
 authors := ["Tomáš Skřivan"]
-date := {year := 2026, month := 11, day := 14}
+date := {year := 2026, month := 12, day := 15}
 categories := []
 draft := true
 %%%
@@ -17,13 +17,13 @@ The problem is easy to state: write a program that computes the drag force on a 
 
 The challenge has several purposes.
 
-First, I believe that resolving it up to a Reynolds number of roughly 200 requires relatively standard techniques. In that range the flow around the sphere settles into a steady state, and the problem becomes a nice testing ground for a formally verified finite element library, which the challenge needs anyway.
+First, I believe that resolving it up to a Reynolds number of roughly 200 requires relatively standard techniques. In that range the flow around the sphere settles into a steady state, and the problem becomes a nice testing ground for a formally verified finite element library which I would like to develop.
 
-Second, in the years of working on SciLean I have always struggled to explain to the software verification community why I'm working on this project. In the announcement post I'm trying to convey that proving the absolute correctness of numerical programs is often not helpful, not practical or not possible. I would like to be proven wrong, and a resolution of this challenge would make me update my priors. In the meantime, I hope the challenge helps the formal verification community see that formal methods can bring a lot to scientific computing even when they are not used to provide full formal correctness.
+Second, in the years of working on SciLean I have always struggled to explain to the software verification community why I'm working on this project. In the announcement post I'm trying to convey that proving the absolute correctness of numerical programs is often not helpful, not practical or not possible. I would like to be proven wrong, and a resolution of this challenge would help me to change my mind about this. In the meantime, I hope the challenge helps the formal verification community see the shear complexity of providing precise and formally verified error bounds but also see that formal methods can provide many other benefits even when such error bounds are not proven.
 
-Lastly, it is a taunt to all the big AI companies. They are mining the big open problems of mathematics, leaving mathematicians in disarray and the public wondering what the point of resolving these problems was in the first place. I believe that resolving this challenge for high Reynolds numbers requires, to a certain degree, solving "the turbulence problem": predicting turbulent flows efficiently and accurately. Achieving that could have a huge engineering impact! So please, throw your compute and your millions of dollars at it. I have provided the basic infrastructure for talking about numerical methods in Lean; now it is your turn.
+Lastly, it is a taunt to all the big AI companies. They are mining the big open problems of mathematics, leaving mathematicians in disarray and the public wondering what was the point of resolving these problems in the first place. I believe that resolving this challenge for high Reynolds numbers requires, to a certain degree, solving "the turbulence problem": predicting turbulent flows efficiently and accurately. Achieving that could have a huge engineering impact! So please, throw your compute and your millions of dollars at it. I have provided the basic infrastructure for talking about numerical methods in Lean; now it is your turn.
 
-Before stating the problem precisely, a disclaimer: I'm not a professional mathematician, and the formulation below might contain bugs. A negative resolution, i.e. showing that the problem as stated is not well posed, is of little interest (we can solve Millennium problems for breakfast now). If the statement turns out to be broken, the right fix is probably a stricter assumption on the initial conditions, or an additional term in the Navier–Stokes equations that prevents unphysical behavior in extreme regimes, and I'm happy to amend it.
+Before stating the problem precisely, a disclaimer: I'm not a professional mathematician, and the formulation below might contain bugs. A negative resolution, i.e. showing that the problem as stated is not well posed, is of little interest. If the statement turns out to be broken, the right fix is probably a stricter assumption on the initial conditions, or an additional term in the Navier–Stokes equations that prevents unphysical behavior in extreme regimes, and I'm happy to amend it.
 
 # The regimes
 
@@ -35,8 +35,6 @@ The difficulty of the problem depends heavily on the Reynolds number $`\mathrm{R
 * $`\mathrm{Re} \approx 270`–$`350`: periodic vortex shedding.
 * $`\mathrm{Re} \gtrsim 350`: the shedding becomes irregular and the wake gradually turns chaotic, then turbulent.
 * $`\mathrm{Re} \approx 3 \cdot 10^5`: the drag crisis, where the boundary layer turns turbulent and the drag drops sharply.
-
-The thresholds are from the linear stability analysis of Natarajan and Acrivos (J. Fluid Mech. 254, 1993) and the simulations of Johnson and Patel (J. Fluid Mech. 378, 1999) and Tomboulides and Orszag (J. Fluid Mech. 416, 2000); the drag crisis was measured by Achenbach (J. Fluid Mech. 54, 1972).
 
 # Mathematical formulation
 
@@ -55,7 +53,7 @@ v(\cdot, t) &\to u_0 & & & &\text{in } L^2(\Omega) \text{ as } t \to 0^+.
 `
 The condition $`v = 0` on the sphere is the no-slip condition, and the pressure is normalized to vanish at infinity.
 
-We ask for classical solutions: smooth up to the sphere for positive times, with a finite-energy perturbation of the free stream, $`v - e_1 \in L^2(\Omega)`, and finite dissipation, $`\nabla v \in L^2(\Omega \times (0, T))`. Smoothness only for $`t > 0` is deliberate. Smoothness up to $`t = 0` would require compatibility conditions between the initial velocity and the no-slip condition, which involve the non-local initial pressure, and generic smooth initial data fails them. The initial velocity $`u_0` is attained in $`L^2` instead.
+We ask for classical solutions: smooth up to the sphere for positive times, with a finite-energy perturbation of the free stream, $`v - e_1 \in L^2(\Omega)`, whose energy stays bounded on bounded time intervals. Smoothness only for $`t > 0` is deliberate. Smoothness up to $`t = 0` would require compatibility conditions between the initial velocity and the no-slip condition, which involve the non-local initial pressure, and generic smooth initial data fails them. The initial velocity $`u_0` is attained in $`L^2` instead.
 
 The initial value problem is *well posed* if such a solution exists and is unique. Global existence of smooth solutions is open for general three-dimensional data, so well-posedness is not an assumption of the challenge but a part of it. It is only needed near the unperturbed flow, as explained below.
 
@@ -96,61 +94,47 @@ Part of the problem is to show that these limits exist. If the long-term average
 
 ## The program
 
-A program cannot output a real number, so for a given Reynolds number we ask for floating-point numbers that are provably close to the ideal values. A float `x` approximates a real number `J` if
-$$`|J - x| < 0.01 \cdot |x| + 2^{-149},`
-i.e. up to a relative error of one percent. The absolute term is the smallest positive single-precision number, and on the other end the output $`\pm\infty` is accepted for $`|J| > 2^{128}`, just above the largest single-precision number. A solver computing in double precision therefore has ample headroom at both ends, with no special handling of underflow or overflow. Overflow is not academic: in the Stokes regime $`C_D \approx 24/\mathrm{Re}` exceeds $`2^{128}` for $`\mathrm{Re} \lesssim 10^{-37}`.
-
-The program returns all the statistics at once:
+The program takes a Reynolds number and returns all the statistics at once:
 ```
 structure ForceStatistics where
   mean : Fin 3 → Float
   covariance : Fin 3 → Fin 3 → Float
+```
+A program cannot return the exact real numbers, so we ask for one percent accuracy. The proposition `stats.IsApproxSolution δ η Re` says that all the limits above exist and that every number $`\hat s` in `stats` is close to the corresponding statistic $`s`:
+$$`|s - \hat s| < \delta \cdot |\hat s| + \eta,`
+with $`\eta^2` instead of $`\eta` for the covariances, which are quadratic in the coefficients. The challenge uses $`\delta = 0.01` and $`\eta = 10^{-4}`. The absolute term is needed because some statistics are exactly zero, such as the covariances of a steady flow. The precise definition, including overflow, is in the repository.
 
+A solver has to achieve this for every Reynolds number in a given set:
+```
 def IsCertifiedSolverOn (S : Set Float)
     (solver : (Re : Float) → ForceStatistics) : Prop :=
   ∀ Re ∈ S, IsWellPosedForSmallPerturbations Re.toReal ∧
-    (solver Re).IsCertified Re.toReal
+    (solver Re).IsApproxSolution (δ := 0.01) (η := 1e-4) Re.toReal
 
 def IsCertifiedSolver (solver : (Re : Float) → ForceStatistics) : Prop :=
-  IsCertifiedSolverOn allReynoldsNumbers solver
+  IsCertifiedSolverOn {Re | 0 < Re.toReal} solver
 ```
-*The challenge* is to write `solver` and prove `IsCertifiedSolver solver`: for every finite positive Reynolds number, the initial value problem is well posed for all small perturbations, all the limits above exist, and every number the solver returns is within one percent of the corresponding statistic.
+*The challenge* is to write `solver` and prove `IsCertifiedSolverOn S solver` for an interval `S` of Reynolds numbers, the larger the better. *The full challenge* is `IsCertifiedSolver solver`, i.e. to cover every finite positive Reynolds number.
 
-Two requirements cannot be expressed in Lean's logic and are part of the challenge outside the formal statement. First, `solver` must be a real program: compiled, executable code, with no `noncomputable`, no `Classical.choice` and no table of precomputed answers, and `#eval solver Re` must run. Second, the program has to be efficient. If a well-tested simulation code runs overnight on a desktop computer with a similar observed error, but the submitted program needs a supercomputer for months, the solution is of very little practical interest and I would consider it rather unsatisfactory.
+Two more requirements cannot be expressed in Lean's logic:
 
-# Partial resolutions
+* *It is a real program.* `solver` must be executable: no `noncomputable`, no `Classical.choice` and no table of precomputed answers.
+* *It is efficient.* If a well-tested simulation code gets a similar observed error overnight on a desktop computer, a solver that needs a supercomputer for months is of little practical interest.
 
-The ultimate goal is a program that works for any Reynolds number. Partial resolutions are more than welcome too, for example:
+Partial resolutions, which solves `IsCertifiedSolverOn` for some set of Reynoldes numbers, are more than welcome too.
 
-* *The benchmark Reynolds numbers.* `IsCertifiedSolverOn benchmarkReynoldsNumbers solver`, with one Reynolds number per regime: $`1` (creeping flow), $`100` (steady axisymmetric wake), $`250` (steady oblique wake), $`300` (periodic shedding) and $`1000` (chaotic wake).
-* *A range of Reynolds numbers*, i.e. `IsCertifiedSolverOn S solver` for an interval `S`. Up to $`\mathrm{Re} \approx 200`, where the flow is steady and axisymmetric, I believe this is within reach of standard techniques.
-* *Only the mean drag*, without the lift and the covariances.
-* *Real semantics only*: a program generic in the scalar type, `{R Rs : Type} [RealModelOps R Rs]`, with the bound proved for `R = ℝ` and the program run with `R = Float`. This is the approach of the [crystal example](blog/2026-11-14-scilean-by-example-the-ground-state-of-a-crystal/), and it leaves the floating-point rounding out of the proof. The repository depends only on Mathlib, so this variant is stated informally.
-
-# Reference data
-
-The challenge is not about obtaining the numbers; engineers have known them for a century. For orientation:
-
-* the empirical correlation of Schiller and Naumann, $`C_D \approx \frac{24}{\mathrm{Re}} \left( 1 + 0.15\, \mathrm{Re}^{0.687} \right)` for $`\mathrm{Re} < 800`, gives $`C_D \approx 1.09` at $`\mathrm{Re} = 100`, $`0.74` at $`250` and $`0.68` at $`300`;
-* the standard drag curve (Clift, Grace and Weber, _Bubbles, Drops, and Particles_, 1978) gives $`C_D \approx 0.47` at $`\mathrm{Re} = 1000`;
-* for the periodic regime, Johnson and Patel (1999) report at $`\mathrm{Re} = 300` a mean drag coefficient of about $`0.656`, a mean lift coefficient of about $`0.069` and a shedding Strouhal number of about $`0.137`.
-
-Correlations like these are only accurate to a few percent, and none of these numbers comes with a guarantee.
-
-# Where SciLean stands
-
-The libraries released today provide the infrastructure on the program side: NumLean's `RealModelOps` for programs that are proved over the real numbers and run in floating point, its tensors, sparse matrices and kernel language for fast code on the CPU and, with NumLeanOpenCL, on the GPU, rounding error bounds for its operations, and SciLean's quadrature, linear algebra and solvers with their specifications.
-
-What is missing is most of the problem-specific part:
-
-* a verified finite element library: elements, meshes, assembly and their error estimates (I'm working on one on top of SciLean);
-* meshes of the exterior domain with a truncated far field, and the estimate of the truncation error;
-* a posteriori error estimates for the stationary and time-dependent Navier–Stokes equations, which turn a computed solution into a proof that the true solution is close;
-* on the mathematical side, the existence and uniqueness theory of Navier–Stokes in exterior domains, which Mathlib does not have yet;
-* for the unsteady regimes, control of long-time averages, for which I'm not aware of any rigorous technique.
-
-The first three items should be enough for the steady regimes, which is why I believe $`\mathrm{Re} \approx 200` is within reach.
 
 # How to take part
 
 The formal statement lives in the [SphereDragChallenge](https://github.com/scilean/SphereDragChallenge) repository. If you find a bug in the statement, open an issue there: fixing the statement is the most valuable contribution right now. To announce a solution, partial or complete, open an issue with a link to the code and the proof; resolutions are listed in the repository's README. For discussion, use the comments below or the Lean Zulip.
+
+
+# Looking forward
+
+I would like to end on slightly philosoplical note. As AI is getting more and more powerful, I'm sure I share certain level of grief and loss of purpose with many artists, programmes and now mathematicias. Right now, there is lots of talk about understanding and exposition in mathematics. I have a slight reservation on how this is doing to scale if everyone is going to focus focus on writing expositions, who and why are going to read all of it? I personally think that the way forward is to tackle bigger and bolder problems.
+
+I'm not a professional mathematician, I studied applied mathematics and now I write physic simulation software for visual effects. I can appreciate beautifully written code or a briliant argument in a mathematical proof. But I have always seen programming and math as a tool to build cool stuff. There is a saying "when theory meets practice" that always rubbed me the wrong. It is often brought up in cases where the theory is clearly incomplete and just serves practicioners to ignore the theory altogeter.
+
+Looking at how research in applied fields progresses, there is often one seminal paper which formulates the impotant question and proposes a theory with a solution which solves 80% of the cases. Then there are decades of follow up research which keep on closing those remaing edge cases. With the increasing power of AI, where the cost of software and proof is approaching zero, I believe that we are now at the position where we should revisit the theory of many applied fields. Let's formulate the most important questions in their full complexity with all the messy details we observe in applications and let AI find the answers.
+
+This challenge is my idea of going "bigger and bolder", let's see how long it will remain unresolved. A week? A month? A year? No one knows at this point ...
