@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Build one post and put its page into `_out/blog/<slug>/`, where `<slug>` is the path Verso gives the
-# post from its date and title. The page gets its own copy of Verso's assets, so posts built with
-# different versions of Verso never share a file.
+# Build one post and put its page into `_out/blog/<number>/`, where `<number>` is the name of the post's
+# directory. That is the address of the post on the website, /blog/<number>/. The page gets its own copy
+# of Verso's assets, so posts built with different versions of Verso never share a file.
 #
 #   scripts/build_post.sh posts/<post>             a post, into _out/blog/
 #   scripts/build_post.sh posts/<post> --drafts    also a draft, into _out/drafts/. The website's
@@ -10,6 +10,8 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 post=$(cd "$1" && pwd)
 shift
+number=$(basename "$post")
+[[ $number =~ ^[0-9]{3}$ ]] || { echo "the directory of a post is its number, like 001: $post" >&2; exit 1; }
 section=blog
 [ "${1:-}" != --drafts ] || section=drafts
 
@@ -25,9 +27,11 @@ if [ "$(printf '%s' "$slugs" | grep -c .)" != 1 ]; then
   echo "expected the page of one post, found: ${slugs:-none} (a draft needs --drafts)" >&2
   exit 1
 fi
-slug=$slugs
+slug=$slugs # Verso's own name for the page: the date and the title
+[[ $slug =~ ^([0-9]+-[0-9]+-[0-9]+)- ]] || { echo "no date at the start of $slug" >&2; exit 1; }
+date=${BASH_REMATCH[1]}
 
-out=$root/_out/$section/$slug
+out=$root/_out/$section/$number
 rm -rf "$out"
 mkdir -p "$out"
 cp -r "$tmp/blog/$slug/." "$out/"
@@ -37,9 +41,12 @@ for f in "$tmp"/-verso*; do
 done
 # The page has `<base href>` at the root of the site, so its links to the assets start at the root.
 # A draft gets the links of a published post, so the website's preview can show it at its final URL.
-# The number of the post orders the posts of one day in the blog index (scripts/blog_index.py of the
-# website), because Verso gives a post only a date.
-basename "$post" > "$out/.number"
-sed -i -e "s#\"-verso-#\"blog/$slug/-verso-#g" -e "s#'-verso-#'blog/$slug/-verso-#g" "$out/index.html"
-[ "$section" = blog ] || touch "$out/.draft"
-echo "$section/$slug"
+sed -i -e "s#\"-verso-#\"blog/$number/-verso-#g" -e "s#'-verso-#'blog/$number/-verso-#g" "$out/index.html"
+# The date of the post, for the blog index (scripts/blog_index.py of the website).
+echo "$date" > "$out/.date"
+if [ "$section" = drafts ]; then
+  touch "$out/.draft"
+else
+  rm -rf "$root/_out/drafts/$number" # the preview would show the old draft in place of the post
+fi
+echo "$section/$number"

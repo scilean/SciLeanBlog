@@ -24,8 +24,8 @@ and then `scripts/preview.sh` in the website repository, which shows the whole s
 
 Set `date` in the post's metadata to the publishing date and remove `draft := true`. Then run
 `scripts/build_post.sh posts/<number>`, and run `scripts/update.sh` in the website repository and commit
-there. The URL of a post comes from its date and title, and its comments are keyed by that URL, so
-change neither after publishing.
+there. The URL of a post is its number, `/blog/001/`, and its comments are keyed by that URL, so never
+renumber a published post. Posts link to each other as `blog/001/`.
 
 Comments under the posts go through [giscus](https://giscus.app/) and are stored as discussions of
 the website repository.
