@@ -8,7 +8,6 @@ open Verso Genre Blog
 authors := ["Tomáš Skřivan"]
 date := {year := 2026, month := 12, day := 15}
 categories := []
-draft := true
 %%%
 
 Along with the announcement of NumLean and SciLean, I would like to propose a challenge, an open problem that can guide the development of these libraries.
@@ -19,7 +18,7 @@ The challenge has several purposes.
 
 First, I believe that resolving it up to a Reynolds number of roughly 200 requires relatively standard techniques. In that range the flow around the sphere settles into a steady state, and the problem becomes a nice testing ground for a formally verified finite element library which I would like to develop.
 
-Second, in the years of working on SciLean I have always struggled to explain to the software verification community why I'm working on this project. In the announcement post I'm trying to convey that proving the absolute correctness of numerical programs is often not helpful, not practical or not possible. I would like to be proven wrong, and a resolution of this challenge would help me to change my mind about this. In the meantime, I hope the challenge helps the formal verification community see the shear complexity of providing precise and formally verified error bounds but also see that formal methods can provide many other benefits even when such error bounds are not proven.
+Second, in the years of working on SciLean I have always struggled to explain to the software verification community why I'm working on this project. In the announcement post I'm trying to convey that proving the absolute correctness of numerical programs is often not helpful, not practical or not possible. I would like to be proven wrong, and a resolution of this challenge would help me to change my mind about this. In the meantime, I hope the challenge helps the formal verification community see the sheer complexity of providing precise and formally verified error bounds but also see that formal methods can provide many other benefits even when such error bounds are not proven.
 
 Lastly, it is a taunt to all the big AI companies. They are strip mining the big open problems of mathematics, leaving mathematicians in disarray and the public wondering what was the point of resolving these problems in the first place. I believe that resolving this challenge for high Reynolds numbers requires, to a certain degree, solving "the turbulence problem": predicting turbulent flows efficiently and accurately. Achieving that could have a huge engineering impact! So please, throw your compute and your millions of dollars at it. I have provided the basic infrastructure for talking about numerical methods in Lean; now it is your turn.
 
@@ -121,11 +120,11 @@ Two more requirements cannot be expressed in Lean's logic:
 * *It is a real program.* `solver` must be executable: no `noncomputable`, no `Classical.choice` and no table of precomputed answers.
 * *It is efficient.* If a well-tested simulation code gets a similar observed error overnight on a desktop computer, a solver that needs a supercomputer for months is of little practical interest.
 
-Partial resolutions, which solves `IsCertifiedSolverOn` for some set of Reynoldes numbers, are more than welcome too.
+Partial resolutions, which solve `IsCertifiedSolverOn` for some set of Reynolds numbers, are more than welcome too.
 
 
 # How to take part
 
-The formal statement lives in the [SphereDragChallenge](https://github.com/scilean/SphereDragChallenge) repository. If you find a bug in the statement, open an issue there. To announce a solution, partial or complete, open an issue with a link to the code and the proof; resolutions will listed in the repository's README. For discussion, use the comments below or the Lean Zulip.
+The formal statement lives in the [SphereDragChallenge](https://github.com/scilean/SphereDragChallenge) repository. If you find a bug in the statement, open an issue there. To announce a solution, partial or complete, open an issue with a link to the code and the proof; resolutions will be listed in the repository's README. For discussion, use the comments below or the Lean Zulip.
 
-Let's see how long this challange will remain unresolved. A week? A month? A year? No one knows at this point ...
+Let's see how long this challenge will remain unresolved. A week? A month? A year? No one knows at this point ...

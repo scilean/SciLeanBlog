@@ -8,7 +8,6 @@ open Verso Genre Blog
 authors := ["Tomáš Skřivan"]
 date := {year := 2026, month := 12, day := 15}
 categories := []
-draft := true
 %%%
 
 In the [announcement of NumLean and SciLean](blog/001/) I argued that with AI and Lean we can focus on formulating scientific problems mathematically and on stating in what approximate sense we want them solved, and let the computer produce the code, with a formal guarantee that it computes what we asked for. In this post I show what such a workflow looks like on a small example.

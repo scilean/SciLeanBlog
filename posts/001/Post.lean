@@ -8,7 +8,6 @@ open Verso Genre Blog
 authors := ["Tomáš Skřivan"]
 date := {year := 2026, month := 12, day := 15}
 categories := []
-draft := true
 %%%
 
 Today I would like to announce NumLean and SciLean, Lean libraries for scientific computing. With them you can write scientific programs that run fast, and prove their properties.
@@ -29,7 +28,7 @@ You can see what such a workflow could look like on an example in [a separate po
 
 Let me give a brief overview of the libraries I'm making public today:
 
-- [NumLean](https://github.com/scilean/NumLean) is the core library that everything else is built on. It provides multidimensional arrays, such as `Float^[m, n]` for an `m×n` matrix of floating-point numbers, together with worst-case rounding bounds for most of the core operations. Tight loops are written in a kernel language with well-defined semantics, which compiles to C or OpenCL; see [how it compares to OpenBLAS and cuBLAS](benchmarks/site/).
+- [NumLean](https://github.com/scilean/NumLean) is the core library that everything else is built on. It provides multidimensional arrays, such as `Float^[m, n]` for an `m×n` matrix of floating-point numbers, together with worst-case rounding bounds for most of the core operations. Tight loops are written in a kernel language with well-defined semantics, which compiles to C or OpenCL; see [how it compares to OpenBLAS and cuBLAS](benchmarks/blas/).
 - [SciLean](https://github.com/scilean/SciLean) is a library of basic numerical algorithms: finite differences, interpolation, linear algebra, ODE solvers, optimization, quadrature and root finding.
 - [NumLeanAD](https://github.com/scilean/NumLeanAD) is an automatic differentiation engine with forward and reverse mode, verified all the way down to the epsilon-delta definition of the derivative. It operates directly on Lean expressions, and a new differentiation rule is just a proven theorem marked with an attribute, so you can easily extend the engine with your own rules.
 - [NumLeanOpenCL](https://github.com/scilean/NumLeanOpenCL) is an OpenCL backend for NumLean. It provides the type `CL Float` of floating-point numbers on the GPU, so that `Tensor (CL Float) I` is a tensor stored on the GPU.
