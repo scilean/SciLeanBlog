@@ -6,7 +6,7 @@ open Verso Genre Blog
 
 %%%
 authors := ["Tomáš Skřivan"]
-date := {year := 2026, month := 12, day := 15}
+date := {year := 2026, month := 12, day := 17}
 categories := []
 %%%
 
