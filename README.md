@@ -1,5 +1,7 @@
 # SciLeanBlog
 
+**This repository is the source code of the [SciLean blog](https://scilean.github.io/blog/)** on the SciLean website.
+
 The blog of the SciLean projects, published at <https://scilean.github.io/blog/>. Posts are written with
 Verso's blog genre, so every code example in a post is checked by Lean when the post is built.
 
